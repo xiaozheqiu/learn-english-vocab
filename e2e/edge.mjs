@@ -62,9 +62,7 @@ try {
   await until(
     page,
     async () =>
-      (await page.locator('[role="row"][data-key]').first().getAttribute("data-key"))?.startsWith(
-        "A2|",
-      ),
+      (await page.locator("li[data-key]").first().getAttribute("data-key"))?.startsWith("A2|"),
     { label: "A2 applied" },
   );
   const pageJump = page.locator("#page-jump");
@@ -72,13 +70,10 @@ try {
   await pageJump.fill("3");
   await pageJump.press("Enter");
   await page.waitForTimeout(400);
-  const beforeReload = await page
-    .locator('[role="row"][data-key]')
-    .first()
-    .getAttribute("data-key");
+  const beforeReload = await page.locator("li[data-key]").first().getAttribute("data-key");
   await page.reload({ waitUntil: "networkidle" });
   await waitRows(page, 20);
-  const afterReload = await page.locator('[role="row"][data-key]').first().getAttribute("data-key");
+  const afterReload = await page.locator("li[data-key]").first().getAttribute("data-key");
   report.check(
     "view.persistsAcrossReload",
     beforeReload === afterReload && (await pageJump.inputValue()) === "3",
@@ -113,7 +108,7 @@ try {
 
   /* ── 布局：头部与底部分页固定，只有中间词表滚 ──────────────── */
   /*
-   * 滚动层是词表内部那一段（头部筛选 + 板块进度 + 表头在它上面，
+   * 滚动层是词表内部那一段（头部筛选、板块进度和结果摘要在它上面，
    * 分页在它下面）。所以这里量三件事：
    *   1. 滚起来之后顶栏与筛选条的位置不动；
    *   2. 分页条仍贴在视口底部；
@@ -121,12 +116,11 @@ try {
    */
   const listScroller = () =>
     page.evaluate(() => {
-      const grid = document.querySelector('[data-testid="word-grid"]');
-      const scroller = grid?.parentElement;
+      const entries = document.querySelector('[data-testid="word-entries"]');
+      const scroller = entries?.parentElement;
       const header = document.querySelector("header");
       const filterBar = document.querySelector('[aria-label="词表筛选"]');
       const pager = document.querySelector('nav[aria-label="分页"]');
-      const rect = (el) => (el ? Math.round(el.getBoundingClientRect()) : null);
       return {
         scrollTop: scroller ? Math.round(scroller.scrollTop) : -1,
         headerTop: header ? Math.round(header.getBoundingClientRect().top) : null,
@@ -137,7 +131,7 @@ try {
       };
     });
 
-  await page.locator('[role="row"][data-key]').nth(12).scrollIntoViewIfNeeded();
+  await page.locator("li[data-key]").nth(12).scrollIntoViewIfNeeded();
   await page.waitForTimeout(200);
   const beforeScroll = await listScroller();
   report.check(
@@ -193,7 +187,7 @@ try {
    * 先标一个词，再确认「关于」里没有任何把这份进度导出去或清掉的入口。
    * 断言查的是按钮是否存在，不查文案是否改过。
    */
-  const firstRow = page.locator('[role="row"][data-key]').first();
+  const firstRow = page.locator("li[data-key]").first();
   const firstKey = await firstRow.getAttribute("data-key");
   const rowMasteryBtn = firstRow
     .locator("button")
@@ -249,7 +243,7 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await waitRows(page, 20);
   const persistedBtn = page
-    .locator(`[role="row"][data-key="${firstKey}"]`)
+    .locator(`li[data-key="${firstKey}"]`)
     .locator("button")
     .filter({ hasNot: page.locator('[role="checkbox"]') })
     .last();
@@ -275,10 +269,9 @@ try {
   report.check("desktop.twoTabs", (await tabs.count()) === 2);
   const searchVisible = await wide.locator("#word-search").isVisible();
   report.check("desktop.searchAlwaysVisible", searchVisible);
-  // 桌面端顶栏也放词性对照入口
   report.check(
-    "desktop.topbarGuideShortcut",
-    (await wide.getByRole("button", { name: "词性对照表" }).count()) > 0,
+    "desktop.guideTabInTopbar",
+    (await wide.locator('header [role="tab"]').filter({ hasText: "词性对照" }).count()) === 1,
   );
   report.errors.push(...wide.__errors);
   await closePage(wide);

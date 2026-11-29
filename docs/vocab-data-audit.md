@@ -92,7 +92,7 @@ abuse    —                  →   滥用；虐待；辱骂
 | `data/oxford/senses.json.gz` | 4955 词 / 33688 义项的完整数据（含英文原文、词性、CEFR），0.80 MB |
 | `data/oxford/.cache.json`    | 抓取缓存，支持断点续跑                                            |
 | `scripts/fetch-oxford.py`    | 可复现的抓取脚本                                                  |
-| `scripts/gen-tiers.py`       | 按口语词频生成 core/extended 两档                                 |
+| `scripts/gen-rank.py`        | 按口语词频生成学习顺序（rank.json，不再分档）                     |
 | `scripts/audit-vocab.py`     | 数据质量审计                                                      |
 
 ## 五、验证记录

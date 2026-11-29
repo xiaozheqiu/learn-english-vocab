@@ -6,7 +6,6 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  appendDrill,
   consumeBlockedFlag,
   isMemoryMode,
   loadSnapshot,
@@ -14,24 +13,18 @@ import {
   migrateMasteryKeys,
   pendingMigrations,
   probeStorage,
-  recentDrills,
   saveMastery,
   savePrefs as dbSavePrefs,
 } from "@/lib/db";
 import {
   cachedAll,
-  cachedConfusables,
-  cachedGlosses,
-  ensureConfusablesLoaded,
-  enrichAll,
-  indexesReady,
   isLoaded,
   loadAll,
-  loadGlosses,
+  loadFamilies,
   loadLevel,
+  type WordFamily,
 } from "@/lib/words";
 import { buildBucketMapFromWords } from "@/lib/masteryKey";
-import { LIST_VIEW_KEY } from "@/lib/listView";
 import {
   cloudEnabled,
   loadCloudClient,
@@ -46,36 +39,11 @@ import {
   DEFAULT_PREFS,
   LEGACY_MASTERED_KEY,
   LEVELS,
-  type DrillRecord,
   type Bucket,
   type LevelFilter,
   type Prefs,
   type Word,
 } from "@/lib/types";
-
-/**
- * 持久化的视图是否正开着「需要索引」的筛选（档位 / 牛津标记）。
- *
- * 首屏默认走不解索引的快路径，那时 rank / tier / oxford 全是默认值。档位与牛津
- * 两档恰好只读这两个索引 —— 若用户上次停在 `tier=extended` 或 `oxford=none`，
- * 快路径会先画出一份错的结果（extended 一条都没有、none 变成全库）。
- * 排序也一样：`order=freq` 读的也是 rank，索引没到就是一堆 rank=0、顺序等于原始顺序。
- * 所以开屏前先问一句：上次的视图要索引吗？要，就老老实实等索引，慢一点但结果对。
- *
- * 读不出来（无 localStorage / 坏 JSON）按「要索引」处理：宁可慢，不可错。
- */
-function firstPaintNeedsIndexes(): boolean {
-  try {
-    const raw = window.localStorage.getItem(LIST_VIEW_KEY);
-    if (!raw) return false;
-    const view = JSON.parse(raw) as { tier?: unknown; oxford?: unknown; order?: unknown };
-    return (
-      (view.tier ?? "all") !== "all" || (view.oxford ?? "all") !== "all" || view.order === "freq"
-    );
-  } catch {
-    return true;
-  }
-}
 
 /** 空闲时执行；没有 requestIdleCallback（Safari 早期）就退回短延时 */
 function onIdle(callback: () => void): void {
@@ -99,37 +67,22 @@ export interface VocabStore {
   bootTimeout: boolean;
   loadError: string;
   loadingWords: boolean;
-  /** rank / tier / 牛津标记补齐了没；档位与牛津筛选只在这之后才可信 */
-  indexesReady: boolean;
-  /**
-   * key → 中文释义。只有中文模式会去载入；没载入时是空 Map。
-   *
-   * 不放进 `Word`：释义不参与任何筛选，塞进词条会让 filterWords 的入参、
-   * 全部测试夹具、以及 applyOrder 的语义都跟着变一次，而它只是「怎么显示」。
-   */
-  glosses: Map<string, string>;
   /** 云端同步状态；未配置环境变量时恒为 disabled */
   cloud: CloudState;
 
   ensureLevels: (target: LevelFilter) => Promise<void>;
-  ensureIndexes: () => Promise<void>;
-  /** 载入指定板块的中文释义（幂等；已载入则直接返回） */
-  ensureGlosses: (target: LevelFilter) => Promise<void>;
-  /** 载入易混词分组（幂等；只在「只出易混词」被选中时调用） */
-  ensureConfusables: () => Promise<void>;
+  /** 载入某个板块的词族（幂等） */
+  ensureFamilies: (target: LevelFilter) => Promise<void>;
+  /** 已载入的词族：单词 → 词形集合。没载入时为空 Map */
+  families: ReadonlyMap<string, WordFamily>;
   /**
-   * 「有同伴」的 key 集合（易混词组里的词）。没载入时为空集合。
+   * 有词族请求在飞。
    *
-   * 存成 Set 而不是分组 Map：筛选只需要判断「这个 key 有没有同伴」，
-   * 成组展示由数据文件本身提供，不必在这里再摆一份分组结构。
+   * 只用来把「正在载入词形…」和「这个词真的没有其他词形」分开 ——
+   * 两者在界面上都表现为「面板里没有词形」，但一句是等待、一句是结论，
+   * 混在一起会让用户以为点坏了。
    */
-  confusables: ReadonlySet<string>;
-  /** 最近若干条自测记录（按时间倒序）；没读过就是空数组 */
-  drills: DrillRecord[];
-  /** 追加一条自测记录，并把 `drills` 刷新成最新 */
-  saveDrill: (record: Omit<DrillRecord, "id">) => Promise<void>;
-  /** 读最近若干条记录（打开结果页前调一次） */
-  loadDrills: () => Promise<void>;
+  familiesLoading: boolean;
   toggleMastery: (keys: readonly string[], mastered: boolean) => Promise<void>;
   setPrefs: (patch: Partial<Prefs>) => Promise<void>;
   /** 手动再对齐一次（关于页的按钮）；登录态变化后也用它 */
@@ -146,17 +99,30 @@ export function useVocabStore(): VocabStore {
   const [memoryMode, setMemoryMode] = useState(isMemoryMode);
   const [loadError, setLoadError] = useState("");
   const [loadingWords, setLoadingWords] = useState(true);
-  const [indexesReadyState, setIndexesReadyState] = useState(indexesReady);
   /**
-   * 中文释义。初值从模块缓存同步读：常驻面板重新挂载（切回词表页）时，
-   * 已经载过的释义不该再闪一次空白。
+   * 词族：单词 → { i, d }。
+   *
+   * 初值空 Map 而不是从模块缓存同步读：这一点与释义 / 易混词不同 ——
+   * 后两者的载入是「一次筛选动作」的结果，重新挂载时该原样还在；词族只在
+   * 展开某一行的瞬间载入，重新挂载时卡片是收起的，没有东西要立刻显示。
    */
-  const [glosses, setGlosses] = useState<Map<string, string>>(cachedGlosses);
-  /** 见 VocabStore.confusables：初值从模块缓存同步读，避免重新挂载时闪一帧空 */
-  const [confusables, setConfusables] = useState<ReadonlySet<string>>(() =>
-    keysOf(cachedConfusables()),
-  );
-  const [drills, setDrills] = useState<DrillRecord[]>([]);
+  const [families, setFamilies] = useState<ReadonlyMap<string, WordFamily>>(new Map());
+  /**
+   * 词族的最新一份。
+   *
+   * ensureFamilies 合并时要读「已经有什么」，但它不该把 families 放进依赖数组：
+   * 那样每合并一次就换一次回调身份，行组件全部失效 —— 而它本来就只在点击时调一次。
+   */
+  const familiesRef = useRef<ReadonlyMap<string, WordFamily>>(new Map());
+  const [familiesLoading, setFamiliesLoading] = useState(false);
+  /**
+   * 已经载过词族的板块。
+   *
+   * 与 familyCache 在 lib/words.ts 里那份是两层：那层是「数据到手了没」，
+   * 这层是「本轮已经拼进 store 了没」。分开是因为 ensureFamilies 会在
+   * 板块之间反复调用（切 A1 → A2 → A1），有了这层就不必每次重拼一次 Map。
+   */
+  const familiesLoaded = useRef(new Set<Bucket>());
   /** 初始化超时了（见 BOOT_TIMEOUT）；顶栏据此提示「进度可能没读完」 */
   const [bootTimeout, setBootTimeout] = useState(false);
   const [cloud, setCloud] = useState<CloudState>(cloudEnabled ? "signedOut" : "disabled");
@@ -507,21 +473,21 @@ export function useVocabStore(): VocabStore {
   }, []);
 
   /**
-   * 首屏：先只加载默认等级，其余等级与索引交给空闲时段。
+   * 首屏：先只加载默认等级，其余等级交给空闲时段。
    *
-   * 以前这里是 `await loadAll()` —— 5 个等级分包（321KB）+ tiers.json + oxford.json
-   * （228KB）全部要下载、解析、建完 5323 条主键之后才肯渲染第一行。缓存能省下载，
-   * 省不了 JSON.parse 和建索引，所以低端机上这段是纯等待。
+   * 以前这里是 `await loadAll()` —— 5 个等级分包（321KB）全部要下载、解析、
+   * 建完 4955 条主键之后才肯渲染第一行。缓存能省下载，省不了 JSON.parse，
+   * 所以低端机上这段是纯等待。
    *
    * 现在的顺序：
-   *   1. 默认等级（通常是 A1，900 条）单独快进 → `loadingWords` 立刻落下，列表可交互
-   *   2. 空闲时补齐其余 4 个等级 + 两份索引，补完再换一次数组引用
+   *   1. 默认等级（通常是 A1，894 条）单独加载 → `loadingWords` 立刻落下，列表可交互
+   *   2. 空闲时补其余 4 个等级，补完换一次数组引用
    *
    * 搜索不受影响：`ensureLevels("ALL")` 在用户敲下第一个字时才走全量加载，
    * 只是那时候分包已经在缓存里（甚至已解析），不会再等网络。
    *
-   * 例外：持久化的视图正开着档位 / 牛津筛选时，快路径会画错（它没有索引），
-   * 这时走全量，见 firstPaintNeedsIndexes()。
+   * 这里不再有「要索引就别走快路径」的分支 —— 索引已经没有了，
+   * 任何等级单独加载出来的结果都是完整正确的。
    */
   useEffect(() => {
     /**
@@ -537,7 +503,7 @@ export function useVocabStore(): VocabStore {
       try {
         const firstLevel: Bucket =
           prefs.defaultLevel === "ALL" ? "A1" : (prefs.defaultLevel as Bucket);
-        const first = await loadLevel(firstLevel, firstPaintNeedsIndexes());
+        const first = await loadLevel(firstLevel);
         if (!alive) return;
         setWords((current) => (sameWords(current, first) ? current : first));
         setLoadingWords(false);
@@ -576,7 +542,6 @@ export function useVocabStore(): VocabStore {
       try {
         const all = await loadAll();
         setWords((current) => (sameWords(current, all) ? current : all));
-        setIndexesReadyState(true);
       } finally {
         setLoadingWords(false);
       }
@@ -593,34 +558,15 @@ export function useVocabStore(): VocabStore {
     try {
       const level = await loadLevel(target as Bucket);
       setWords((current) => mergeWords(current, level));
-      setIndexesReadyState(indexesReady());
     } finally {
       setLoadingWords(false);
     }
   }, []);
 
   /**
-   * 补齐索引（幂等）。
-   *
-   * 档位 / 牛津筛选、以及按 rank 排序都读 rank/tier/oxford，而首屏快路径
-   * 故意没载那两个索引文件。所以任何要动这两维的入口都先 await 这里，
-   * 而不是指望「空闲补全大概已经跑完了」。
-   */
-  const ensureIndexes = useCallback(async () => {
-    if (indexesReady()) {
-      setIndexesReadyState(true);
-      return;
-    }
-    const all = await enrichAll();
-    setWords((current) => (sameWords(current, all) ? current : all));
-    setIndexesReadyState(true);
-  }, []);
-
-  /**
    * 载入中文释义（幂等）。
    *
    * 只有切到中文模式才值得付这份下载：一个板块 7~13KB gzip，全库五个加起来
-   * 约 49KB。载完之后换一次 Map 引用通知渲染；已经有的板块会被 loadGlosses
    * 的模块级缓存挡住，重复调用不再发请求。
    */
   /**
@@ -629,45 +575,32 @@ export function useVocabStore(): VocabStore {
    * 与释义一样按需：只有「只出易混词」这一档被选中时才载入那 7.1KB。
    */
   /**
-   * 自测流水：只在自测相关动作里读 / 写，不参与首屏。
+   * 载入词族 —— 词形随卡片一起出现，不需要用户点开。
    *
-   * 首屏读一遍流水的收益是零（没有它的读取方），代价是一次 IDB 事务 ——
-   * 所以这里坚持「用到才读」。
+   * 合并方式是「整栏替换」而不是逐条 set：词族按板块整包加载，一个板块一次
+   * 只可能来一份完整结果，逐条拼没有收益，反而让依赖数组更难对上。
    */
-  const loadDrills = useCallback(async () => {
-    setDrills(await recentDrills(10));
-  }, []);
-
-  const saveDrill = useCallback(async (record: Omit<DrillRecord, "id">) => {
-    await appendDrill(record);
-    // 写完立刻重读，界面看到的就是存储里真实的那份，而不是本地拼的
-    setDrills(await recentDrills(10));
-  }, []);
-
-  const ensureConfusables = useCallback(async () => {
-    const map = await ensureConfusablesLoaded();
-    setConfusables(keysOf(map));
-  }, []);
-
-  const ensureGlosses = useCallback(async (target: LevelFilter) => {
+  const ensureFamilies = useCallback(async (target: LevelFilter) => {
     const buckets: Bucket[] = target === "ALL" ? [...BUCKETS] : [target];
-    /*
-     * 已载入的板块直接跳过，别为了「幂等」每次都拼一遍 Map。
-     * 判据用模块缓存而不是 state：state 更新是异步的，连续两次调用会都看到旧的。
-     */
-    const loaded = cachedGlosses();
-    let merged = loaded;
-    let changed = false;
-    for (const bucket of buckets) {
-      const map = await loadGlosses(bucket);
-      for (const [key, gloss] of map) {
-        if (merged.get(key) === gloss) continue;
-        if (merged === loaded) merged = new Map(loaded);
-        merged.set(key, gloss);
-        changed = true;
+    // 已经全都在手上就不再发请求，也不必闪一次「载入中」
+    if (buckets.every((bucket) => familiesLoaded.current.has(bucket))) return;
+    setFamiliesLoading(true);
+    try {
+      let merged: Map<string, WordFamily> | null = null;
+      for (const bucket of buckets) {
+        const map = await loadFamilies(bucket);
+        familiesLoaded.current.add(bucket);
+        if (map.size === 0) continue;
+        merged ??= new Map(familiesRef.current);
+        for (const [word, family] of map) merged.set(word, family);
       }
+      if (merged) {
+        familiesRef.current = merged;
+        setFamilies(merged);
+      }
+    } finally {
+      setFamiliesLoading(false);
     }
-    if (changed) setGlosses(merged);
   }, []);
 
   /* ── 写入 ────────────────────────────────────────────────── */
@@ -748,16 +681,10 @@ export function useVocabStore(): VocabStore {
       bootTimeout,
       loadError,
       loadingWords,
-      indexesReady: indexesReadyState,
-      glosses,
-      confusables,
-      drills,
-      saveDrill,
-      loadDrills,
+      families,
+      familiesLoading,
       ensureLevels,
-      ensureIndexes,
-      ensureGlosses,
-      ensureConfusables,
+      ensureFamilies,
       toggleMastery,
       setPrefs,
       cloud,
@@ -773,16 +700,10 @@ export function useVocabStore(): VocabStore {
       bootTimeout,
       loadError,
       loadingWords,
-      indexesReadyState,
-      glosses,
-      confusables,
-      drills,
-      saveDrill,
-      loadDrills,
+      families,
+      familiesLoading,
       ensureLevels,
-      ensureIndexes,
-      ensureGlosses,
-      ensureConfusables,
+      ensureFamilies,
       toggleMastery,
       setPrefs,
       cloud,
@@ -790,13 +711,6 @@ export function useVocabStore(): VocabStore {
       runCloudSync,
     ],
   );
-}
-
-/** 分组 Map → 扁平 key 集合（筛选只关心「有没有同伴」） */
-function keysOf(groups: ReadonlyMap<string, readonly string[]>): ReadonlySet<string> {
-  const keys = new Set<string>();
-  for (const list of groups.values()) for (const key of list) keys.add(key);
-  return keys;
 }
 
 /** 内容相同则返回原数组，保证 setState 不产生新引用（否则依赖 words 的 effect 会自激） */

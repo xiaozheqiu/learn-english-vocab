@@ -212,55 +212,43 @@ function AppShell() {
         跳到主要内容
       </a>
 
-      {isDesktop ? (
-        <div className="mx-auto w-full max-w-5xl shrink-0 px-6">
-          <TopBar
-            title="Oxford 5000"
-            onOpenAbout={openAbout}
-            onOpenGuide={() => navigate("guide")}
-            memoryMode={store.memoryMode}
-            bootTimeout={store.bootTimeout}
-            syncing={store.cloud === "syncing"}
-            syncError={store.cloud === "error" ? store.cloudError : ""}
-          />
-          <div
-            className="flex items-center gap-1 border-b border-line py-1.5"
-            role="tablist"
-            aria-label="主导航"
-          >
-            {(
-              [
-                ["list", "词表"],
-                ["guide", "词性对照"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={activeRoute === value}
-                onClick={() => navigate(value)}
-                className={
-                  activeRoute === value
-                    ? "rounded-btn bg-brand-wash px-3 py-1.5 text-[13px] font-medium text-brand-ink"
-                    : "rounded-btn px-3 py-1.5 text-[13px] text-ink-soft hover:bg-brand-wash/60 hover:text-ink"
-                }
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : (
+      <div className="mx-auto w-full max-w-5xl shrink-0">
         <TopBar
-          title={ROUTE_TITLES[activeRoute]}
+          title={isDesktop ? "Oxford 5000" : ROUTE_TITLES[activeRoute]}
           onOpenAbout={openAbout}
+          navigation={
+            isDesktop && (
+              <div className="flex items-center gap-1" role="tablist" aria-label="主导航">
+                {(
+                  [
+                    ["list", "词表"],
+                    ["guide", "词性对照"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeRoute === value}
+                    onClick={() => navigate(value)}
+                    className={
+                      activeRoute === value
+                        ? "rounded-btn bg-brand-wash px-3 py-1.5 text-[13px] font-medium text-brand-ink"
+                        : "rounded-btn px-3 py-1.5 text-[13px] text-ink-soft hover:bg-brand-wash/60 hover:text-ink"
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )
+          }
           memoryMode={store.memoryMode}
           bootTimeout={store.bootTimeout}
           syncing={store.cloud === "syncing"}
           syncError={store.cloud === "error" ? store.cloudError : ""}
         />
-      )}
+      </div>
 
       {/*
         两个页面常驻：第一次进入后一直挂着，切 tab 只改 hidden。

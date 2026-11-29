@@ -8,7 +8,7 @@
  *    那等于把要测的规则绕过去了，测试还会一路绿灯。
  *
  * 2. **断言查结构，不查文案。**
- *    查 `[role="row"][data-key]` 的数量、`aria-pressed` 的值、URL 的 hash、
+ *    查 `li[data-key]` 的数量、`aria-pressed` 的值、URL 的 hash、
  *    `data-*` 属性——而不是查「已掌握」「全库掌握度」这类会随文案调整而变的字符串。
  *    文案改动不该让测试变红，行为改动才应该。
  */
@@ -150,7 +150,7 @@ export async function until(page, fn, { timeout = 8000, label = "condition" } = 
 
 /** 已渲染的词表行数 */
 export function rowCount(page) {
-  return page.locator('[role="row"][data-key]').count();
+  return page.locator("li[data-key]").count();
 }
 
 /** 等到抽屉彻底关闭（Radix 有关闭动画，期间遮罩仍会拦住点击） */
@@ -190,7 +190,7 @@ export function waitRows(page, expected) {
  * 「主壳就绪」的结构标志是词表网格出现且已渲染出第一批行。
  */
 export async function waitMainShell(page) {
-  await until(page, async () => (await page.locator('[data-testid="word-grid"]').count()) > 0, {
+  await until(page, async () => (await page.locator('[data-testid="word-entries"]').count()) > 0, {
     label: "main shell",
   });
 }

@@ -150,32 +150,244 @@
   .prose-measure {
     max-width: 72ch;
   }
-  /*
-   * 状态左栏（§1.5）。
-   *
-   * 复习相关的四种状态（到期 / 学习中 / 牢固 / 顽固词）随复习功能一起移除，
-   * 现在只剩一个语义：这颗词是否被标记「已掌握」。透明 = 未掌握，深绿 5px = 已掌握，
-   * 仍然保留「颜色 + 宽度」双信号，不只靠颜色区分。
-   */
-  .rail {
-    position: relative;
+  .word-list {
+    --list-gutter: clamp(1rem, 3vw, 1.5rem);
+    --list-inset: var(--list-gutter);
+
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
   }
-  .rail::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 3px;
-    background: transparent;
-    border-radius: 0 2px 2px 0;
+  .word-list-sidebar {
+    display: grid;
+    align-content: start;
+    gap: 0.75rem;
+    min-width: 0;
+    padding: 0.875rem var(--list-gutter) 0.75rem;
+  }
+  .word-list-control-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(43%);
+    gap: 0.5rem;
+  }
+  .word-search {
+    font-size: 1rem;
+  }
+  .word-search::-webkit-search-cancel-button {
+    display: none;
+  }
+  .word-search-key {
+    display: none;
+  }
+  .word-scope {
+    display: grid;
+    grid-template-columns: auto auto minmax(1.25rem, 1fr) auto;
+    align-items: center;
+    gap: 0.625rem;
+    color: var(--ink-soft);
+    font-size: 0.8125rem;
+  }
+  .word-scope-label,
+  .word-scope-count strong {
+    color: var(--ink);
+    font-weight: 650;
+  }
+  .word-scope-percent {
+    min-width: 2rem;
+    text-align: end;
+  }
+  .word-list-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-top: 1px solid var(--line);
+    background: var(--card);
+  }
+  .word-list-summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 2.625rem;
+    padding-inline: var(--list-inset);
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-mute);
+    font-size: 0.8125rem;
+  }
+  .word-list-action-label {
+    width: 2.75rem;
+    text-align: center;
+    font-size: 0.75rem;
+  }
+  .word-list-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .dictionary-entries {
+    padding-inline: var(--list-inset);
+  }
+  .dictionary-entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 2.75rem;
+    align-items: start;
+    gap: 0.625rem;
+    padding-block: 0.625rem;
+  }
+  .dictionary-entry + .dictionary-entry {
+    border-top: 1px solid color-mix(in srgb, var(--line) 70%, var(--card));
+  }
+  .dictionary-entry-text {
+    align-self: center;
+    min-width: 0;
+    padding-block: 0.125rem;
+    overflow-wrap: anywhere;
+  }
+  .dictionary-headword {
+    color: var(--ink);
+    font-size: clamp(1.375rem, 1.25rem + 0.6vw, 1.75rem);
+    font-weight: 600;
+    line-height: 1.12;
+  }
+  .dictionary-forms {
+    margin-block-start: 0.3125rem;
+    color: var(--ink-soft);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+  .dictionary-entry-text a {
+    hyphens: auto;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.17em;
+  }
+  .dictionary-entry-text a:is(:hover, :focus-visible) {
+    color: var(--brand-ink);
+    text-decoration-line: underline;
+  }
+  .dictionary-mastery {
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    place-items: center;
+    border-radius: 0.625rem;
+    cursor: pointer;
+  }
+  .dictionary-check {
+    display: grid;
+    width: 1.25rem;
+    height: 1.25rem;
+    place-items: center;
+    border: 1px solid var(--ink-mute);
+    border-radius: 0.375rem;
+    color: transparent;
     transition:
-      background var(--dur-base) var(--ease-out),
-      width var(--dur-base) var(--ease-out);
+      background-color var(--dur-fast),
+      border-color var(--dur-fast),
+      color var(--dur-fast);
   }
-  .rail-mastered::before {
+  .dictionary-mastery:focus-visible .dictionary-check {
+    border-color: var(--brand);
+    color: var(--brand-ink);
+  }
+  @media (hover: hover) {
+    .dictionary-mastery:hover .dictionary-check {
+      border-color: var(--brand);
+      background: var(--brand-wash);
+      color: var(--brand-ink);
+    }
+  }
+  .dictionary-mastery[aria-pressed="true"] .dictionary-check {
+    border-color: var(--brand-deep);
     background: var(--brand-deep);
-    width: 5px;
+    color: var(--card);
+  }
+  .word-list-pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    gap: 0.375rem;
+    padding: 0.25rem var(--list-inset) calc(0.25rem + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    font-size: 0.8125rem;
+  }
+  .word-list-pager input {
+    appearance: textfield;
+  }
+  .word-list-pager input::-webkit-inner-spin-button,
+  .word-list-pager input::-webkit-outer-spin-button {
+    appearance: none;
+  }
+  @media (width >= 56rem) {
+    .word-list {
+      --list-inset: 1.75rem;
+
+      grid-template-columns: 15rem minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+      gap: clamp(1.25rem, 4vw, 2.5rem);
+      padding: 1.5rem var(--list-gutter) 0;
+    }
+    .word-list-sidebar {
+      gap: 1.25rem;
+      padding: 0;
+    }
+    .word-list-control-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .word-search-key {
+      position: absolute;
+      inset-inline-end: 0.75rem;
+      inset-block-start: 50%;
+      display: grid;
+      width: 1.125rem;
+      height: 1.25rem;
+      place-items: center;
+      transform: translateY(-50%);
+      border: 1px solid var(--line);
+      border-radius: 0.25rem;
+      color: var(--ink-mute);
+      font-size: 0.75rem;
+      pointer-events: none;
+    }
+    .word-scope {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0.5rem 0.75rem;
+      padding: 1rem;
+      border-radius: 0.75rem;
+      background: var(--brand-deep);
+      color: var(--brand-wash);
+    }
+    .word-scope-label {
+      grid-column: 1 / -1;
+      color: var(--card);
+      font-family: var(--font-serif);
+      font-size: 1.875rem;
+      line-height: 1.1;
+    }
+    .word-scope-count strong {
+      color: var(--card);
+    }
+    .word-scope-track {
+      --color-brand: var(--brand-wash);
+      --color-line: color-mix(in srgb, var(--card) 22%, transparent);
+
+      grid-column: 1 / -1;
+      grid-row: 3;
+    }
+    .word-list-main {
+      border: 1px solid var(--line);
+      border-bottom: 0;
+      border-radius: 0.875rem 0.875rem 0 0;
+    }
+    .word-list-summary {
+      min-height: 3rem;
+    }
+    .dictionary-entry {
+      gap: 1rem;
+      padding-block: 0.6875rem;
+    }
   }
 }
 

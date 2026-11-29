@@ -118,12 +118,6 @@ def freq_of(ec, word):
         return 0
 
 
-def tier_of(f):
-    """口语频档：A=前3000，B=3000–12000，C=更少见/无数据"""
-    if f == 0 or f > 12000:
-        return "C"
-    return "A" if f <= 3000 else "B"
-
 
 def audit(proj, ec):
     rep = {}
@@ -195,15 +189,6 @@ def audit(proj, ec):
         1 for e in proj if re.search(r"vt\.|vi\.", e["cn"]) or "／" in e["cn"]
     )
 
-    # 分档
-    rep["tier"] = dict(Counter(tier_of(freq_of(ec, e["word"])) for e in proj))
-    rep["tier_by_level"] = {
-        L: dict(Counter(tier_of(freq_of(ec, e["word"])) for e in proj if e["level"] == L))
-        for L in LEVELS
-    }
-    rep["tierA_cross"] = dict(
-        Counter(tier_of(freq_of(ec, e["word"])) for w, v in cross.items() for e in v)
-    )
 
     # Oxford 核心表核对
     rep["in_oxford"] = sum(1 for e in proj if (ec.get(e["word"].strip().lower()) or {}).get("oxford") == "1")
@@ -268,9 +253,6 @@ def main():
     print(f"旧式 vt./vi.    {rep['has_vtvi']}    带／多义 {rep['has_slash']}    含... {rep['has_dots']}")
     print(f"错别字          {rep['typos']}  {rep['typo_list'][:6]}")
     print(f"释义需重写      {rep['need_rewrite']} ({rep['need_rewrite']/rep['total']*100:.1f}%)")
-    print(f"分档(A/B/C)     {rep['tier']}")
-    for L in LEVELS:
-        print(f"    {L} {rep['tier_by_level'][L]}")
     print(f"不在 Oxford 核心表 {rep['not_in_oxford']} ({rep['not_in_oxford']/rep['total']*100:.1f}%)")
 
     if args.emit_fix:
@@ -278,7 +260,7 @@ def main():
         changed = sum(1 for x in fx if x["status"] != "keep")
         print(f"\n修复候选已写入 {args.out}：{changed} 条有改动")
         print("注意：自动展开只解决「主义缺失」，不能替代人工确定哪个是主义。")
-        print("      A 档（口语前 3000）必须人工过一遍，约 2337 条。")
+        print("      高频词（口语前 3000）必须人工过一遍，约 2337 条。")
 
 
 if __name__ == "__main__":

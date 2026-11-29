@@ -32,10 +32,19 @@ function buildInfo(command) {
 
 // 部署在 https://xiaozheqiu.github.io/learn-english-vocab/
 // 本地 vite dev 用 "/"，build 时用仓库子路径
-export default defineConfig(({ command }) => {
+export default defineConfig(({ command, isPreview }) => {
   const info = buildInfo(command);
   return {
-    base: command === "build" ? "/learn-english-vocab/" : "/",
+    /*
+     * base 只在 dev 是 "/"，build 与 preview 都是仓库子路径。
+     *
+     * preview 必须跟着 build 走：产物里的 index.html 已经把
+     * /learn-english-vocab/assets/* 写死，而 preview 若按 "/" 提供服务，
+     * 每个 JS/CSS 请求都会落到 SPA fallback 上拿到 index.html（text/html），
+     * 页面白屏。这个参数原来只判 command === "build"，于是 `npm run preview`
+     * 长期打不开 —— 想检查产物效果的人只能绕开它。
+     */
+    base: command === "build" || isPreview ? "/learn-english-vocab/" : "/",
     resolve: { alias: { "@": path.resolve(rootDir, "src") } },
     define: {
       __APP_VERSION__: JSON.stringify(pkg.version),

@@ -25,6 +25,7 @@ import {
   findChromium,
   waitDialogClosed,
   waitMainShell,
+  waitRows,
   VIEWPORTS,
 } from "./lib/harness.mjs";
 
@@ -141,7 +142,7 @@ try {
    * 所以这条链路必须在真实页面上验证。
    */
   await waitMainShell(page);
-  report.check("app.inMainShell", (await page.locator('[data-testid="word-grid"]').count()) > 0);
+  report.check("app.inMainShell", (await page.locator('[data-testid="word-entries"]').count()) > 0);
 
   // 弹框不该在没有任何新版本时冒出来
   const dialogBefore = await page.locator('[role="dialog"]').count();
@@ -220,57 +221,37 @@ try {
   await waitDialogClosed(page);
 
   /* ── 5. 换新版后仍然可用：词表渲染出来、掌握标记能落地 ─── */
-  report.check("update.listStillWorks", (await page.locator('[role="row"][data-key]').count()) > 0);
+  report.check("update.listStillWorks", (await page.locator("li[data-key]").count()) > 0);
 
   /*
-   * ── 6. 中文模式离线可用 ─────────────────────────────────────
+   * ── 6. 换新版之后断网仍可用 ─────────────────────────────────
    *
-   * 释义分包（zh-*.json）进 `globPatterns` 是**故意**的：装过一次之后断网
-   * 也能切到「只出中文」。这条断言盯的不是「首屏不下释义」（那由代码结构保证），
-   * 而是「SW 确实把释义一起缓存了」—— 谁哪天把 zh-* 加进 globIgnores 省那 49KB，
-   * 地铁里背单词的人会先发现，测试不该让他先发现。
+   * 这一条守的是「SW 把词表本身缓存住了」，而不是某一个显示模式：
+   * 断网后重新打开，词表要照样渲染出行和词形。
    *
-   * 判据查结构：行上有 data-display="cn"，且没有「暂无释义」占位。
+   * 判据查结构：断网后仍能拿到行、且至少一行有词形 —— 词形是随列表一起
+   * 从词族分包（fam-*.json）来的，它也在预缓存里，这一条才真的覆盖到
+   * 「离线时那份分包也在本地」。
    */
-  await page
-    .waitForFunction(
-      async () => {
-        const names = await caches.keys();
-        if (!names.length) return false;
-        const cache = await caches.open(names[0]);
-        const keys = await cache.keys();
-        return keys.filter((k) => k.url.includes("/zh-")).length >= 6;
-      },
-      null,
-      { timeout: 20000 },
-    )
-    .catch(() => null);
-
-  const zhCached = await page.evaluate(async () => {
-    const names = await caches.keys();
-    if (!names.length) return 0;
-    const cache = await caches.open(names[0]);
-    const keys = await cache.keys();
-    return keys.filter((k) => k.url.includes("/zh-")).length;
-  });
-  report.check("offline.chineseChunksPrecached", zhCached >= 6, `zh entries=${zhCached}`);
-
   await context.setOffline(true);
   try {
-    await page.locator('[data-testid="filter-trigger"]').click({ timeout: 5000 });
-    await page
-      .waitForSelector('[data-testid="filter-display"]', { timeout: 5000 })
-      .catch(() => null);
-    await page.locator('[data-testid="filter-display"]').getByRole("button").nth(1).click();
-    await page.locator('[data-testid="filter-done"]').click();
-    await page.waitForTimeout(800);
-    const offlineRow = page.locator('[role="row"][data-key]').first();
-    const offlineDisplay = await offlineRow.getAttribute("data-display");
-    const offlineText = await offlineRow.innerText();
+    await page.reload({ waitUntil: "load" });
+    await waitMainShell(page);
+    await waitRows(page, 20);
+    const offlineShapes = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll("li[data-key]")];
+      const withForms = rows.filter((r) => Number(r.dataset.forms) > 0);
+      const cell = withForms[0]?.querySelector('[data-testid="word-forms"]');
+      return {
+        rows: rows.length,
+        withForms: withForms.length,
+        formsW: cell ? Math.round(cell.getBoundingClientRect().width) : 0,
+      };
+    });
     report.check(
-      "offline.chineseModeWorks",
-      offlineDisplay === "cn" && !offlineText.includes("暂无释义"),
-      `${offlineDisplay} | ${offlineText.replace(/\n/g, " ").slice(0, 40)}`,
+      "offline.listRendersWithForms",
+      offlineShapes.rows === 20 && offlineShapes.formsW > 0,
+      JSON.stringify(offlineShapes),
     );
   } finally {
     await context.setOffline(false);

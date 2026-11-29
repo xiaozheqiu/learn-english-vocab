@@ -1,61 +1,41 @@
 /**
- * 首屏快路径 vs 补齐索引（§6 lib/words.ts 的 loadLevel / loadAll）。
+ * 等级加载：一个板块一份 JSON，没有「索引补齐」这一步。
  *
- * 这条分界很容易在后续重构里被抹平：只要有人把 `enrich()` 挪回 `loadLevel`
- * 的必经路径，档位与牛津两档又会悄悄依赖首屏那 228KB 索引 —— 而界面表现
- * 完全正常，只有首屏变慢。所以这里用「rank 是否为 0」把两种情况钉住。
+ * 这条边界曾经存在过 —— 首屏快路径只建主键，索引（rank / oxford）随后才到，
+ * 于是任何读这些字段的筛选都必须先等一份 228KB 的 JSON。学习档位与牛津筛选
+ * 下线之后，索引整体消失了，loadLevel 也就只剩下「import + 建主键」。
  *
- * 单独一个文件是为了拿到干净的模块状态：`cache` 与 `enrichedLevels` 都是模块级
- * 变量，vitest 默认按文件隔离模块注册表，同文件内先后顺序会互相污染。
+ * 单独一个文件是为了拿到干净的模块状态：cache 与 familyCache 都是模块级变量，
+ * vitest 默认按文件隔离模块注册表，同文件内先后顺序会互相污染。
  */
 import { describe, expect, it } from "vitest";
-import { cachedAll, enrichAll, indexesReady, isLoaded, loadAll, loadLevel } from "../words";
+import { cachedAll, isLoaded, loadAll, loadLevel } from "../words";
 
-describe("首屏快路径", () => {
-  it("withIndexes=false 只建主键，不碰 tiers / oxford", async () => {
-    const words = await loadLevel("A1", false);
+describe("等级加载", () => {
+  it("载入一个等级就给出完整的主键与单词", async () => {
+    const words = await loadLevel("A1");
     expect(words.length).toBeGreaterThan(0);
-    // 主键与单词本身是本地算出来的，不依赖索引
     expect(words[0]!.key).toBe("A1|a, an");
-    // 索引没来，台账字段停在默认值 —— 这正是「省掉 228KB」的代价
-    expect(words.every((w) => w.rank === 0 && w.tier === "core")).toBe(true);
-    expect(words.every((w) => !w.ox3000 && !w.ox5000)).toBe(true);
+    expect(words.every((w) => w.word.length > 0)).toBe(true);
   });
 
-  it("同一等级再按默认参数载入时补上索引，且改的是同一批对象", async () => {
-    const before = await loadLevel("A1", false);
+  it("再载入一次返回同一个数组引用，不重建", async () => {
+    const before = await loadLevel("A1");
     const after = await loadLevel("A1");
-    // 同一个数组引用：补齐是就地改，不是重新构建一份
     expect(after).toBe(before);
-    expect(after.some((w) => w.rank > 0)).toBe(true);
-    expect(after.some((w) => w.ox3000 || w.ox5000)).toBe(true);
   });
 });
 
 describe("全量加载", () => {
-  it("覆盖全部等级，且每个等级都补齐了索引", async () => {
+  it("覆盖全部等级，且总量与缓存一致", async () => {
     const all = await loadAll();
     expect(isLoaded(["A1", "A2", "B1", "B2", "C1"])).toBe(true);
     expect(all.length).toBe(cachedAll().length);
-    // 只抽查最后一级：它没走过快路径，必须带索引
-    const c1 = all.filter((w) => w.level === "C1");
-    expect(c1.length).toBeGreaterThan(0);
-    expect(c1.every((w) => w.rank > 0)).toBe(true);
   });
 
   it("进度回调依次报告 1..6（五个等级 + 短语栏）", async () => {
     const seen: number[] = [];
     await loadAll((done) => seen.push(done));
     expect([...seen].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6]);
-  });
-});
-
-describe("索引就绪判定", () => {
-  it("补齐后 indexesReady() 为真，enrichAll 幂等", async () => {
-    const first = await enrichAll();
-    expect(indexesReady()).toBe(true);
-    const second = await enrichAll();
-    // 幂等：再调一次不重建数组，也不改内容
-    expect(second).toEqual(first);
   });
 });

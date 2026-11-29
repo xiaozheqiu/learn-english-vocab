@@ -46,8 +46,23 @@ export const SheetContent = React.forwardRef<
          * max-h 约束，整块被撑出视口、上下被裁 —— 底部的「确定」直接点不到。
          * 限到 85vh 与 bottom 一致，内容超了由调用方的 overflow-y-auto 内部滚。
          */
+        /*
+         * 宽度随视口走，不再固定 max-w-md（448px）。
+         *
+         * 固定宽度在宽屏上很难受：筛选抽屉里有 26 个字母按钮 + 若干条件组，
+         * 448px 下每行只能放 3~4 个、整列拉得很长，而用户屏幕明明有 1440px。
+         * 现在给一个与视口挂钩的宽度阶梯：
+         *
+         *   < 640px   撑满（扣掉左右各 1rem 留白）
+         *   ≥ 640px   560px
+         *   ≥ 1024px  720px
+         *   ≥ 1536px  800px
+         *
+         * 上限 800px 而不是「越宽越好」：再宽，一行里的条件按钮会离得太远，
+         * 眼睛要在屏幕上横扫才能读完一组。
+         */
         side === "center" &&
-          "left-1/2 top-1/2 max-h-[85vh] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border data-[state=open]:zoom-in-95 data-[state=closed]:zoom-out-95",
+          "left-1/2 top-1/2 max-h-[85vh] w-[calc(100vw-2rem)] sm:w-[560px] lg:w-[720px] 2xl:w-[800px] -translate-x-1/2 -translate-y-1/2 rounded-2xl border data-[state=open]:zoom-in-95 data-[state=closed]:zoom-out-95",
         side === "right" &&
           "bottom-0 right-0 h-full w-full max-w-sm border-l data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right",
         className,

@@ -1,11 +1,12 @@
-import { BookOpen, Info, Search } from "lucide-react";
+import type { ReactNode } from "react";
+import { Info, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export interface TopBarProps {
   title: string;
   onSearch?: () => void;
   onOpenAbout: () => void;
-  onOpenGuide?: () => void;
+  navigation?: ReactNode;
   memoryMode?: boolean;
   /**
    * 启动超时：本机进度没读完就进了主界面。
@@ -38,7 +39,7 @@ export function TopBar({
   title,
   onSearch,
   onOpenAbout,
-  onOpenGuide,
+  navigation,
   memoryMode,
   bootTimeout,
   syncing,
@@ -46,10 +47,12 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-paper/95 backdrop-blur">
-      <div className="flex h-12 items-center gap-1 px-2">
-        <h1 className="flex min-w-0 flex-1 items-baseline gap-2 pl-1">
+      <div className="flex h-14 items-center gap-2 px-4">
+        <h1 className="flex min-w-0 flex-1 items-baseline">
           <span className="truncate text-[20px] font-semibold leading-tight text-ink">{title}</span>
         </h1>
+
+        {navigation}
 
         {onSearch && (
           <Button
@@ -61,19 +64,6 @@ export function TopBar({
             title="搜索（/）"
           >
             <Search className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        )}
-
-        {onOpenGuide && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-10 w-10"
-            onClick={onOpenGuide}
-            aria-label="词性对照表"
-            title="词性对照表"
-          >
-            <BookOpen className="h-4 w-4" aria-hidden="true" />
           </Button>
         )}
 

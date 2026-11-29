@@ -6,17 +6,16 @@ import { Input } from "@/components/ui/input";
 export interface PagerProps {
   page: number;
   pages: number;
-  total: number;
   onPage: (page: number) => void;
 }
 
 /**
- * 分页器（§2.2）：‹ 12 / 267 › （5323）。
+ * 分页器（§2.2）：‹ 12 / 267 ›。
  *
  * 每页条数不在这里放第二遍 —— 它属于筛选条件，已经在筛选抽屉里；
  * 同一个设置出现在两处只会让人怀疑哪个生效。
  */
-export function Pager({ page, pages, total, onPage }: PagerProps) {
+export function Pager({ page, pages, onPage }: PagerProps) {
   const go = (next: number) => {
     const target = Math.min(Math.max(1, Math.round(next) || 1), Math.max(1, pages));
     if (target !== page) onPage(target);
@@ -46,11 +45,11 @@ export function Pager({ page, pages, total, onPage }: PagerProps) {
        * 固定在底栏：不给上外边距，底部留出安全区，iPhone 手势条不压按钮。
        * 之前它是列表最后一个元素，跟着内容滚走 —— 翻到第 40 行就看不见了。
        */
-      className="flex items-center justify-center gap-2 px-3 py-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] text-[13px] text-ink-soft"
+      className="word-list-pager"
       aria-label="分页"
     >
       <Button
-        variant="outline"
+        variant="ghost"
         size="icon"
         className="h-11 w-11"
         aria-label="上一页"
@@ -78,12 +77,12 @@ export function Pager({ page, pages, total, onPage }: PagerProps) {
             commit();
           }
         }}
-        className="h-11 w-14 px-1 text-center"
+        className="h-9 w-12 px-1 text-center tnum"
       />
-      <span className="tnum text-ink-mute">/ {pages}</span>
+      <span className="whitespace-nowrap text-ink-soft tnum">/ {pages}</span>
 
       <Button
-        variant="outline"
+        variant="ghost"
         size="icon"
         className="h-11 w-11"
         aria-label="下一页"
@@ -92,8 +91,6 @@ export function Pager({ page, pages, total, onPage }: PagerProps) {
       >
         <ChevronRight className="h-4 w-4" aria-hidden="true" />
       </Button>
-
-      <span className="tnum text-ink-mute">（{total}）</span>
     </nav>
   );
 }
