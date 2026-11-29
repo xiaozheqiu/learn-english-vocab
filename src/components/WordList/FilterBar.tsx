@@ -202,7 +202,7 @@ export function FilterBar({
             placeholder="搜索单词"
             autoComplete="off"
             spellCheck={false}
-            className="word-search h-11 pl-9 pr-9"
+            className="word-search h-(--touch-target) pl-9 pr-9"
           />
           {query && (
             <button
@@ -229,7 +229,7 @@ export function FilterBar({
           data-testid="filter-trigger"
           variant="outline"
           className={cn(
-            "h-11 min-w-0 gap-2 justify-start px-3",
+            "h-(--touch-target) min-w-0 gap-(--layout-space) justify-start px-3",
             marked && "border-brand/40 bg-brand-wash text-brand-ink",
           )}
           onClick={() => onOpenChange(true)}

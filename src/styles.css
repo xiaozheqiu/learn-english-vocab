@@ -71,6 +71,10 @@
 
 /* ── 设计 token（§1.2）──────────────────────────────────────────── */
 :root {
+  --layout-space: calc(var(--spacing) * 2);
+  --layout-gutter: calc(var(--layout-space) * 1.5);
+  --touch-target: 2.75rem;
+
   --paper: #f2f5f1;
   --card: #ffffff;
   --ink: #10201b;
@@ -151,25 +155,31 @@
     max-width: 72ch;
   }
   .word-list {
-    --list-gutter: clamp(1rem, 3vw, 1.5rem);
-    --list-inset: var(--list-gutter);
+    --list-inset: var(--layout-gutter);
 
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
     height: 100%;
+  }
+  .word-list-content {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    width: 100%;
+    max-width: var(--container-5xl);
     min-height: 0;
+    margin-inline: auto;
   }
   .word-list-sidebar {
     display: grid;
     align-content: start;
-    gap: 0.75rem;
+    gap: var(--layout-space);
     min-width: 0;
-    padding: 0.875rem var(--list-gutter) 0.75rem;
+    padding: var(--layout-space) var(--layout-gutter);
   }
   .word-list-control-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) fit-content(43%);
-    gap: 0.5rem;
+    gap: var(--layout-space);
   }
   .word-search {
     font-size: 1rem;
@@ -184,7 +194,7 @@
     display: grid;
     grid-template-columns: auto auto minmax(1.25rem, 1fr) auto;
     align-items: center;
-    gap: 0.625rem;
+    gap: var(--layout-space);
     color: var(--ink-soft);
     font-size: 0.8125rem;
   }
@@ -205,21 +215,6 @@
     border-top: 1px solid var(--line);
     background: var(--card);
   }
-  .word-list-summary {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    min-height: 2.625rem;
-    padding-inline: var(--list-inset);
-    border-bottom: 1px solid var(--line);
-    color: var(--ink-mute);
-    font-size: 0.8125rem;
-  }
-  .word-list-action-label {
-    width: 2.75rem;
-    text-align: center;
-    font-size: 0.75rem;
-  }
   .word-list-scroll {
     flex: 1;
     min-height: 0;
@@ -231,10 +226,10 @@
   }
   .dictionary-entry {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 2.75rem;
+    grid-template-columns: minmax(0, 1fr) var(--touch-target);
     align-items: start;
-    gap: 0.625rem;
-    padding-block: 0.625rem;
+    gap: var(--layout-space);
+    padding-block: calc(var(--layout-space) * 0.75);
   }
   .dictionary-entry + .dictionary-entry {
     border-top: 1px solid color-mix(in srgb, var(--line) 70%, var(--card));
@@ -252,7 +247,7 @@
     line-height: 1.12;
   }
   .dictionary-forms {
-    margin-block-start: 0.3125rem;
+    margin-block-start: calc(var(--layout-space) / 2);
     color: var(--ink-soft);
     font-size: 0.9375rem;
     line-height: 1.5;
@@ -268,8 +263,8 @@
   }
   .dictionary-mastery {
     display: grid;
-    width: 2.75rem;
-    height: 2.75rem;
+    width: var(--touch-target);
+    height: var(--touch-target);
     place-items: center;
     border-radius: 0.625rem;
     cursor: pointer;
@@ -303,14 +298,21 @@
     background: var(--brand-deep);
     color: var(--card);
   }
+  .word-list-footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--layout-gutter);
+    padding: calc(var(--layout-space) / 2) var(--layout-gutter);
+    padding-bottom: calc(var(--layout-space) / 2 + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--card);
+  }
   .word-list-pager {
     display: flex;
     align-items: center;
     justify-content: center;
-    flex-shrink: 0;
-    gap: 0.375rem;
-    padding: 0.25rem var(--list-inset) calc(0.25rem + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--line);
+    gap: calc(var(--layout-space) / 2);
     font-size: 0.8125rem;
   }
   .word-list-pager input {
@@ -322,15 +324,16 @@
   }
   @media (width >= 56rem) {
     .word-list {
-      --list-inset: 1.75rem;
-
+      --list-inset: calc(var(--layout-space) * 2);
+    }
+    .word-list-content {
       grid-template-columns: 15rem minmax(0, 1fr);
       grid-template-rows: minmax(0, 1fr);
-      gap: clamp(1.25rem, 4vw, 2.5rem);
-      padding: 1.5rem var(--list-gutter) 0;
+      gap: calc(var(--layout-space) * 3);
+      padding: calc(var(--layout-space) * 2) var(--layout-gutter) 0;
     }
     .word-list-sidebar {
-      gap: 1.25rem;
+      gap: var(--layout-gutter);
       padding: 0;
     }
     .word-list-control-row {
@@ -338,7 +341,7 @@
     }
     .word-search-key {
       position: absolute;
-      inset-inline-end: 0.75rem;
+      inset-inline-end: var(--layout-gutter);
       inset-block-start: 50%;
       display: grid;
       width: 1.125rem;
@@ -353,8 +356,8 @@
     }
     .word-scope {
       grid-template-columns: minmax(0, 1fr) auto;
-      gap: 0.5rem 0.75rem;
-      padding: 1rem;
+      gap: var(--layout-space) var(--layout-gutter);
+      padding: var(--layout-gutter);
       border-radius: 0.75rem;
       background: var(--brand-deep);
       color: var(--brand-wash);
@@ -380,13 +383,6 @@
       border: 1px solid var(--line);
       border-bottom: 0;
       border-radius: 0.875rem 0.875rem 0 0;
-    }
-    .word-list-summary {
-      min-height: 3rem;
-    }
-    .dictionary-entry {
-      gap: 1rem;
-      padding-block: 0.6875rem;
     }
   }
 }

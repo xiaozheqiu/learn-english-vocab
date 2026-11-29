@@ -120,12 +120,12 @@ try {
       const scroller = entries?.parentElement;
       const header = document.querySelector("header");
       const filterBar = document.querySelector('[aria-label="词表筛选"]');
-      const pager = document.querySelector('nav[aria-label="分页"]');
+      const footer = document.querySelector('footer:has(nav[aria-label="分页"])');
       return {
         scrollTop: scroller ? Math.round(scroller.scrollTop) : -1,
         headerTop: header ? Math.round(header.getBoundingClientRect().top) : null,
         filterTop: filterBar ? Math.round(filterBar.getBoundingClientRect().top) : null,
-        pagerBottom: pager ? Math.round(pager.getBoundingClientRect().bottom) : null,
+        footerBottom: footer ? Math.round(footer.getBoundingClientRect().bottom) : null,
         viewportH: window.innerHeight,
         bodyScroll: document.scrollingElement.scrollTop,
       };
@@ -146,9 +146,9 @@ try {
   );
   report.check(
     "layout.pagerPinnedToBottom",
-    beforeScroll.pagerBottom !== null &&
-      Math.abs(beforeScroll.pagerBottom - beforeScroll.viewportH) <= 2,
-    `pagerBottom=${beforeScroll.pagerBottom} viewport=${beforeScroll.viewportH}`,
+    beforeScroll.footerBottom !== null &&
+      Math.abs(beforeScroll.footerBottom - beforeScroll.viewportH) <= 2,
+    `footerBottom=${beforeScroll.footerBottom} viewport=${beforeScroll.viewportH}`,
   );
 
   const scrollBefore = beforeScroll.scrollTop;
@@ -269,6 +269,17 @@ try {
   report.check("desktop.twoTabs", (await tabs.count()) === 2);
   const searchVisible = await wide.locator("#word-search").isVisible();
   report.check("desktop.searchAlwaysVisible", searchVisible);
+  const footer = await wide.locator('footer:has(nav[aria-label="分页"])').boundingBox();
+  const viewport = wide.viewportSize();
+  report.check(
+    "desktop.pagerUsesFullWidthFooter",
+    footer !== null &&
+      viewport !== null &&
+      Math.abs(footer.x) <= 1 &&
+      Math.abs(footer.width - viewport.width) <= 1 &&
+      Math.abs(footer.y + footer.height - viewport.height) <= 1,
+    JSON.stringify({ footer, viewport }),
+  );
   report.check(
     "desktop.guideTabInTopbar",
     (await wide.locator('header [role="tab"]').filter({ hasText: "词性对照" }).count()) === 1,

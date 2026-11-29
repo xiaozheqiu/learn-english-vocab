@@ -40,18 +40,11 @@ export function Pager({ page, pages, onPage }: PagerProps) {
   };
 
   return (
-    <nav
-      /**
-       * 固定在底栏：不给上外边距，底部留出安全区，iPhone 手势条不压按钮。
-       * 之前它是列表最后一个元素，跟着内容滚走 —— 翻到第 40 行就看不见了。
-       */
-      className="word-list-pager"
-      aria-label="分页"
-    >
+    <nav className="word-list-pager" aria-label="分页">
       <Button
         variant="ghost"
         size="icon"
-        className="h-11 w-11"
+        className="h-(--touch-target) w-(--touch-target)"
         aria-label="上一页"
         disabled={page <= 1}
         onClick={() => go(page - 1)}
@@ -84,7 +77,7 @@ export function Pager({ page, pages, onPage }: PagerProps) {
       <Button
         variant="ghost"
         size="icon"
-        className="h-11 w-11"
+        className="h-(--touch-target) w-(--touch-target)"
         aria-label="下一页"
         disabled={page >= pages}
         onClick={() => go(page + 1)}

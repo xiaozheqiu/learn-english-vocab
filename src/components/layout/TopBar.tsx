@@ -47,7 +47,7 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-paper/95 backdrop-blur">
-      <div className="flex h-14 items-center gap-2 px-4">
+      <div className="flex items-center gap-(--layout-space) px-(--layout-gutter) py-[calc(var(--layout-space)/2)]">
         <h1 className="flex min-w-0 flex-1 items-baseline">
           <span className="truncate text-[20px] font-semibold leading-tight text-ink">{title}</span>
         </h1>
@@ -58,7 +58,7 @@ export function TopBar({
           <Button
             variant="ghost"
             size="icon"
-            className="h-10 w-10"
+            className="h-(--touch-target) w-(--touch-target)"
             onClick={onSearch}
             aria-label="搜索"
             title="搜索（/）"
@@ -70,7 +70,7 @@ export function TopBar({
         <Button
           variant="ghost"
           size="icon"
-          className="h-10 w-10"
+          className="h-(--touch-target) w-(--touch-target)"
           onClick={onOpenAbout}
           aria-label="关于"
           title="关于"

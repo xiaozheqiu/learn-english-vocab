@@ -254,85 +254,85 @@ export function WordListPage({ store }: WordListPageProps) {
 
   return (
     <div className="word-list">
-      <aside className="word-list-sidebar" aria-label="词表工具">
-        <FilterBar
-          level={view.level}
-          mode={view.mode}
-          initial={view.initial}
-          order={view.order}
-          defaultLevel={store.prefs.defaultLevel}
-          query={view.query}
-          pageSize={pageSize}
-          countFor={countFor}
-          onQuery={(next) => setView((value) => ({ ...value, query: next, page: 1 }))}
-          onApply={onApplyFilter}
-        />
-        {!loading && <ScopeProgress progress={progress} />}
-      </aside>
+      <div className="word-list-content">
+        <aside className="word-list-sidebar" aria-label="词表工具">
+          <FilterBar
+            level={view.level}
+            mode={view.mode}
+            initial={view.initial}
+            order={view.order}
+            defaultLevel={store.prefs.defaultLevel}
+            query={view.query}
+            pageSize={pageSize}
+            countFor={countFor}
+            onQuery={(next) => setView((value) => ({ ...value, query: next, page: 1 }))}
+            onApply={onApplyFilter}
+          />
+          {!loading && <ScopeProgress progress={progress} />}
+        </aside>
 
-      <section className="word-list-main" aria-label="词表结果">
-        {store.loadError && (
-          <p
-            className="m-3 rounded-card border border-danger/25 bg-danger-wash px-3 py-2 text-[13px] text-danger"
-            role="alert"
-          >
-            {store.loadError}
-          </p>
-        )}
-
-        {!loading && !empty && (
-          <div className="word-list-summary">
-            <p className="tnum" role="status" aria-atomic="true">
-              <strong className="font-semibold text-ink">
-                {rows.length === 1 ? pageStart + 1 : `${pageStart + 1}–${pageStart + rows.length}`}
-              </strong>
-              <span> / {filtered.length} 词</span>
-            </p>
-            <span className="word-list-action-label" aria-hidden="true">
-              已掌握
-            </span>
-          </div>
-        )}
-
-        <div ref={scroll.ref} className="word-list-scroll">
-          {loading ? (
-            <p className="px-5 py-16 text-center text-sm text-ink-mute" role="status">
-              正在加载{searching || view.level === "ALL" ? "全部等级" : bucketLabel(view.level)}…
-            </p>
-          ) : empty ? (
-            <EmptyState
-              level={view.level}
-              mode={view.mode}
-              initial={view.initial}
-              query={view.query}
-              onReset={resetAll}
-            />
-          ) : (
-            <ol
-              className="dictionary-entries"
-              role="list"
-              aria-label="词条"
-              start={pageStart + 1}
-              data-testid="word-entries"
-              data-total={filtered.length}
+        <section className="word-list-main" aria-label="词表结果">
+          {store.loadError && (
+            <p
+              className="m-3 rounded-card border border-danger/25 bg-danger-wash px-3 py-2 text-[13px] text-danger"
+              role="alert"
             >
-              {rows.map((word, index) => (
-                <MemoRow
-                  key={word.key}
-                  word={word}
-                  index={pageStart + index + 1}
-                  mastered={store.mastered.has(word.key)}
-                  onToggleMastery={onToggleMastery}
-                  family={store.families.get(word.word)}
-                  familyLoading={store.familiesLoading}
-                />
-              ))}
-            </ol>
+              {store.loadError}
+            </p>
           )}
-        </div>
 
-        {!loading && !empty && <Pager page={current} pages={pages} onPage={setPage} />}
-      </section>
+          <div ref={scroll.ref} className="word-list-scroll">
+            {loading ? (
+              <p className="px-5 py-16 text-center text-sm text-ink-mute" role="status">
+                正在加载{searching || view.level === "ALL" ? "全部等级" : bucketLabel(view.level)}…
+              </p>
+            ) : empty ? (
+              <EmptyState
+                level={view.level}
+                mode={view.mode}
+                initial={view.initial}
+                query={view.query}
+                onReset={resetAll}
+              />
+            ) : (
+              <ol
+                className="dictionary-entries"
+                role="list"
+                aria-label="词条"
+                start={pageStart + 1}
+                data-testid="word-entries"
+                data-total={filtered.length}
+              >
+                {rows.map((word, index) => (
+                  <MemoRow
+                    key={word.key}
+                    word={word}
+                    index={pageStart + index + 1}
+                    mastered={store.mastered.has(word.key)}
+                    onToggleMastery={onToggleMastery}
+                    family={store.families.get(word.word)}
+                    familyLoading={store.familiesLoading}
+                  />
+                ))}
+              </ol>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {!loading && !empty && (
+        <footer className="word-list-footer">
+          <p className="sr-only" role="status" aria-atomic="true">
+            第 {pageStart + 1} 至 {pageStart + rows.length} 词，共 {filtered.length} 词
+          </p>
+          <Pager page={current} pages={pages} onPage={setPage} />
+          {filtered.length !== progress.total && (
+            <span className="shrink-0 text-xs text-ink-soft tnum" aria-hidden="true">
+              共 {filtered.length} 词
+            </span>
+          )}
+        </footer>
+      )}
     </div>
   );
 }

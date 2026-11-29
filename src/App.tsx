@@ -255,7 +255,7 @@ function AppShell() {
         这样词表的筛选、页码与滚动位置都留着；词性对照也是独立路由，
         同样不能把词表顶掉，否则从顶栏点进去再回来，搜索词和页码就没了。
       */}
-      <main id="main" className="mx-auto min-h-0 w-full max-w-5xl flex-1">
+      <main id="main" className="min-h-0 w-full flex-1">
         <TabPane active={activeRoute === "list"}>
           <WordListPage store={store} />
         </TabPane>
