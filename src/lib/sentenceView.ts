@@ -40,11 +40,6 @@ export interface SentenceView extends SentenceCriteria {
  * v1 → v2：删掉了 `query`（关键字搜索）。换键而不是兼容旧值 —— 旧视图里的
  * `query` 是一个已经不存在的能力，留着它只会让人以为「存了却没生效」。
  */
-/*
- * 键名里的 `ox5000` 是**历史数据的地址**，不是品牌前缀 —— 改掉等于让
- * 老用户已有的这份视图状态再也读不到。应用对外的名字已经改成「拾词」，
- * 但这类指向用户浏览器里既有数据的键保持原样。
- */
 export const SENTENCE_VIEW_KEY = "ox5000-sentence-view-v2";
 
 const MODES: readonly SentenceMasteryFilter[] = ["all", "todo", "done"];

@@ -101,10 +101,6 @@ export function isMemoryMode(): boolean {
  */
 export async function probeStorage(): Promise<boolean> {
   if (!supportsIdb()) return false;
-  /*
-   * 探针库名同样带 ox5000：它只是本轮临时建、用完即删，名字取什么都可以，
-   * 但保持一致以免将来有人以为这是漏改的遗留。
-   */
   const PROBE = "ox5000-probe";
   try {
     const handle = await openDB(PROBE, 1, {

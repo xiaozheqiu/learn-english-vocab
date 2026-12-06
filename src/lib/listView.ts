@@ -51,11 +51,6 @@ export interface ListView extends ListCriteria {
   page: number;
 }
 
-/*
- * 键名里的 `ox5000` 是**历史数据的地址**，不是品牌前缀 —— 改掉等于让
- * 老用户已有的这份视图状态再也读不到。应用对外的名字已经改成「拾词」，
- * 但这类指向用户浏览器里既有数据的键保持原样。
- */
 /** 只记视图状态，不记用户数据；键名带版本，将来改结构可以换键而不是猜旧值 */
 export const LIST_VIEW_KEY = "ox5000-list-view-v2";
 

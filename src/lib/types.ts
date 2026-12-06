@@ -145,19 +145,6 @@ export interface MetaState {
   prefs: Prefs;
 }
 
-/**
- * IndexedDB 库名。
- *
- * **不要因为它带 ox5000 就改名。** 这是数据格式的一部分，不是品牌：
- * 改掉之后应用会打开一个全新的空库，用户所有「已掌握」标记在界面上凭空消失
- * （数据还在旧库里，但代码再也够不着）。
- *
- * 想做无损迁移也是做不到的：需要先探测旧库是否存在，而探测只能靠
- * `indexedDB.databases()` —— Firefox 长期不支持它。没有可靠的探测，
- * 就没有可靠的迁移，只能赌「用户一定是从旧版升级上来的」（新用户会被误伤）。
- *
- * 应用对外的名字（标题、manifest、顶栏）已经改成「拾词」；库名保持原样。
- */
 export const DB_NAME = "ox5000";
 /**
  * v2：删掉复习遗留的 srs / reviews / days 三个 store，并清掉锁屏相关的 meta 键。
@@ -190,11 +177,5 @@ export interface DrillRecord {
   correct: number;
 }
 
-/**
- * 旧版 localStorage 键名，保留作迁移来源（旧版本写过它）。
- *
- * **它是历史数据的地址，不是我们这个应用的标识** —— 改名等于再也读不到
- * 那批还没搬进 IndexedDB 的进度。同理，下面几个 `ox5000-*` 键也一样：
- * 它们指向用户浏览器里已经存下的数据，不是可随意重命名的常量。
- */
+/** 旧版 localStorage 键名，保留作备份（§5 F4） */
 export const LEGACY_MASTERED_KEY = "ox5000-mastered-v1";

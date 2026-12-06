@@ -75,10 +75,10 @@ export default defineConfig(({ command, isPreview }) => {
         devOptions: { enabled: false },
         includeAssets: ["icons/favicon-32.png", "icons/apple-touch-icon.png"],
         manifest: {
-          name: "拾词",
-          short_name: "拾词",
+          name: "背单词 · Oxford 5000",
+          short_name: "背单词",
           description:
-            "拾词：Oxford 5000 分级词表（4955 词）与 39701 条中英对照短句，标记已掌握，离线可用。",
+            "Oxford 5000 分级词表（4955 词）与 39701 条中英对照短句，标记已掌握，离线可用。",
           lang: "zh-CN",
           start_url: ".",
           scope: ".",
