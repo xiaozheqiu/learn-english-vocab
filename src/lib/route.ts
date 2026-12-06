@@ -1,9 +1,10 @@
 /** hash 路由（§3：GitHub Pages 无需 404 兜底，保持零依赖） */
 
-export type Route = "list" | "guide";
+export type Route = "list" | "sentences" | "guide";
 
 const PATHS: Record<Route, string> = {
   list: "#/",
+  sentences: "#/sentences",
   guide: "#/guide",
 };
 
@@ -22,6 +23,8 @@ export function parseRoute(hash: string): Route {
   switch (raw) {
     case "guide":
       return "guide";
+    case "sentences":
+      return "sentences";
     default:
       return "list";
   }
