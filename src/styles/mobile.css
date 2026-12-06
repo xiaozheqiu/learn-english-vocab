@@ -1,0 +1,797 @@
+/*
+ * 移动壳（< 1024px）。
+ *
+ * 这里的每一条只对移动壳生效 —— 壳在 JS 里二选一（见 App.tsx 的 useShell），
+ * 所以不再需要任何断点覆写。以前那种「先写移动端、再用 @media 把侧栏卡片化
+ * 放大成桌面」的做法，本质上是让桌面端读一套为手指设计的尺寸，再局部打补丁。
+ *
+ * 密度契约：所有可点区域 ≥ 44px（--touch-target）。
+ */
+
+.mobile-shell {
+  --touch-target: 2.75rem;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+/* ── 顶栏 ─────────────────────────────────────────────────────── */
+.mobile-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper) 95%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+/*
+ * 顶栏行高 40px 而不是 54px。
+ *
+ * 手机上「顶栏 + 切换器 + 工具行 + 进度」这四层在 844px 屏上吃掉 165px
+ * （近 20%），列表第一行被推到很低。标题栏本身没有操作价值，它只需要
+ * 「我在哪一页」+ 一个关于入口，40px 足够容纳 18px 的标题与 44px 的图标
+ * 热区（热区可以溢出到行外，视觉不必跟着变高）。
+ */
+.mobile-topbar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--layout-space);
+  height: 2.75rem;
+  padding-inline: var(--layout-gutter);
+}
+
+.mobile-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.mobile-icon-button {
+  display: grid;
+  place-items: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  border: 0;
+  border-radius: var(--radius-btn);
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.mobile-icon-button:active {
+  background: var(--brand-wash);
+  color: var(--brand-ink);
+}
+
+.mobile-banner {
+  border-top: 1px solid color-mix(in srgb, var(--due) 25%, var(--line));
+  background: var(--due-wash);
+  padding: 0.375rem var(--layout-gutter);
+  color: var(--due);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+/* ── 主板块切换器：词表 / 短句 ───────────────────────────────── */
+.mobile-switch {
+  flex-shrink: 0;
+  padding: 0 var(--layout-gutter) 0.375rem;
+}
+
+.mobile-switch-track {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: var(--radius-btn);
+  background: color-mix(in srgb, var(--brand-wash) 50%, var(--paper));
+}
+
+.mobile-switch-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  height: 2.125rem;
+  border: 0;
+  border-radius: calc(var(--radius-btn) - 2px);
+  background: none;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.mobile-switch-item[aria-current="page"] {
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(16, 32, 27, 0.06);
+}
+
+.mobile-switch-item svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.mobile-switch-label {
+  flex-shrink: 0;
+}
+
+/*
+ * tab 上的板块进度。
+ *
+ * 它是 tab 标签的一部分，不是独立的一行：字号小一档、颜色淡一档，
+ * 并且 `min-width: 0` + 省略，长数字（`全库 1234/4955`）不会把标签挤走。
+ */
+.mobile-switch-progress {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-mute);
+  font-size: 0.6875rem;
+}
+
+.mobile-switch-item[aria-current="page"] .mobile-switch-progress {
+  color: var(--brand-ink);
+  opacity: 0.85;
+}
+
+/* ── 页面主体 ─────────────────────────────────────────────────── */
+.mobile-shell main {
+  flex: 1;
+  min-height: 0;
+}
+
+.mobile-page {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  min-height: 0;
+}
+
+/* 工具区：搜索框 + 筛选按钮，一行，高度恒定 */
+.mobile-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
+  gap: var(--layout-space);
+  padding: 0 var(--layout-gutter) 0.5rem var(--layout-gutter);
+}
+
+/*
+ * 只剩筛选按钮时（短句页没有搜索框）：撑满整行。
+ *
+ * 它现在是这一行唯一的东西，占 1/2 会让右边空出一大块，
+ * 看起来像排版断了。撑满之后按钮本身也更好点。
+ */
+.mobile-tools-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mobile-tools-single .mobile-filter-button {
+  width: 100%;
+  justify-content: center;
+}
+
+.mobile-search {
+  position: relative;
+  min-width: 0;
+}
+
+.mobile-search svg {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  width: 1rem;
+  height: 1rem;
+  transform: translateY(-50%);
+  color: var(--ink-mute);
+  pointer-events: none;
+}
+
+.mobile-search input {
+  width: 100%;
+  height: var(--touch-target);
+  padding-left: 2.25rem;
+  padding-right: 2.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  background: var(--card);
+  font-size: 1rem; /* ≥16px 才不会在 iOS 上自动放大 */
+}
+
+.mobile-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.mobile-search-clear {
+  position: absolute;
+  right: 0.25rem;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-mute);
+  cursor: pointer;
+}
+
+.mobile-filter-button {
+  display: flex;
+  align-items: center;
+  gap: var(--layout-space);
+  height: var(--touch-target);
+  min-width: 0;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.mobile-filter-button[data-marked="true"] {
+  border-color: color-mix(in srgb, var(--brand) 40%, var(--line));
+  background: var(--brand-wash);
+  color: var(--brand-ink);
+}
+
+.mobile-filter-button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-filter-button svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+/* 进度条：贴在工具行下面，一条细线 */
+.mobile-progress {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  padding: 0 var(--layout-gutter) 0.375rem;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.mobile-progress strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.mobile-progress-track {
+  flex: 1;
+  height: 0.25rem;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.mobile-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+
+/* 列表：独立滚动 */
+.mobile-list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+
+.mobile-entries {
+  margin: 0;
+  padding: 0 var(--layout-gutter);
+  list-style: none;
+}
+
+/* 词条：单词（释义）一个文本流 + 右侧勾选 */
+.mobile-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--touch-target);
+  align-items: start;
+  gap: var(--layout-space);
+  padding-block: 0.625rem;
+}
+
+.mobile-entry + .mobile-entry {
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, var(--card));
+}
+
+.mobile-entry-text {
+  min-width: 0;
+  align-self: center;
+  padding-block: 0.125rem;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * 「单词（释义）」一行：用 inline 流而不是 flex。
+ *
+ * flex 会把释义挤成一个整体块，长释义（「（否定句、疑问句）任何；一些」）
+ * 在窄屏上要么撑破，要么整块掉到下一行、和单词断开。inline 让浏览器按
+ * 正常断行规则处理，中文之间、括号前后都能断。
+ */
+.mobile-headword-line {
+  margin: 0;
+}
+
+.mobile-entry .headword {
+  font-size: clamp(1.375rem, 1.25rem + 0.6vw, 1.75rem);
+  font-weight: 600;
+  line-height: 1.12;
+}
+
+.mobile-entry .gloss {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.mobile-entry .forms {
+  display: block;
+  margin-top: calc(var(--layout-space) / 2);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.mobile-entry .mastery {
+  width: var(--touch-target);
+  height: var(--touch-target);
+}
+
+/* 短句行：英文一整句 + 中文一整句 + 元信息 */
+.mobile-sentence {
+  padding-block: 0.625rem;
+}
+
+.mobile-sentence + .mobile-sentence {
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, var(--card));
+}
+
+.mobile-sentence .sentence-en {
+  display: block;
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.5;
+  text-decoration: none;
+}
+
+.mobile-sentence .sentence-en:active {
+  color: var(--brand-ink);
+}
+
+.mobile-sentence .sentence-zh {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+/* 元信息：来源 / 主题 / 单元，一行，超出省略 */
+.mobile-sentence .sentence-meta,
+.sentence-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--ink-mute);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.mobile-sentence .sentence-meta {
+  margin-top: 0.25rem;
+}
+
+.sentence-meta > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * 「主题 · 单元」之间的分隔点。
+ *
+ * 只在**分组标题**里需要（那里两段并排）。桌面表格的「出处」列只显示单元，
+ * 前面不该挂一个孤立的点 —— 早先这条规则是全局生效的，于是那一列变成
+ * 「· I Live in Pasadena」。
+ */
+.mobile-group-header .sentence-title::before {
+  content: "· ";
+  color: var(--ink-mute);
+}
+
+/*
+ * 单元分组标题。
+ *
+ * 它替代了「每行都印一遍主题 · 单元」：短句按单元成段出现，一屏 20 行里
+ * 主题常常只有一个值，逐行重复等于把同一句话说 20 遍。
+ *
+ * 视觉上是一段的分隔：比正文小一档、浅一档、上方留白更多，并且横跨整行
+ * （不占右侧勾选列），读起来像小节标题而不是数据。
+ */
+.mobile-group-header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  margin: 0 calc(var(--layout-gutter) * -1);
+  padding: 0.75rem var(--layout-gutter) 0.375rem;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--brand-wash) 35%, var(--card));
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+/* 整组的第一条前面不需要分隔线（列表已有上边框） */
+.mobile-group-header:first-child {
+  border-top: 0;
+}
+
+.mobile-group-header > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-group-header .sentence-topic {
+  flex-shrink: 0;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* 空态 */
+.mobile-empty {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 4rem 1.5rem;
+  text-align: center;
+}
+
+.mobile-empty svg {
+  width: 2rem;
+  height: 2rem;
+  color: var(--ink-mute);
+}
+
+.mobile-empty strong {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.mobile-empty p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
+.mobile-empty button {
+  height: var(--touch-target);
+  padding-inline: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  background: var(--card);
+  cursor: pointer;
+}
+
+/* 底部分页：固定，带安全区 */
+.mobile-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--layout-gutter);
+  flex-shrink: 0;
+  padding: calc(var(--layout-space) / 2) var(--layout-gutter)
+    calc(var(--layout-space) / 2 + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+
+.mobile-shell .pager-step {
+  width: var(--touch-target);
+  height: var(--touch-target);
+}
+
+.mobile-footer .pager-range {
+  display: none; /* 移动端不显示条数区间：底部只有一行的空间 */
+}
+
+/* ── 底部抽屉（筛选 / 关于）────────────────────────────────────── */
+.sheet-bottom {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 50;
+  display: flex;
+  max-height: 85vh;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+  border-radius: 1rem 1rem 0 0;
+  background: var(--card);
+  box-shadow: var(--shadow-float);
+}
+
+.sheet-handle {
+  display: flex;
+  justify-content: center;
+  padding-block: 0.625rem;
+}
+
+.sheet-handle span {
+  width: 2.25rem;
+  height: 0.25rem;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.sheet-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.25rem 1rem 0.5rem;
+}
+
+.sheet-actions {
+  flex-shrink: 0;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+}
+
+.sheet-actions-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.sheet-actions-row > * {
+  flex: 1;
+}
+
+.mobile-sheet-button {
+  height: var(--touch-target);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  background: var(--card);
+  cursor: pointer;
+}
+
+.mobile-sheet-button-primary {
+  height: var(--touch-target);
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-btn);
+  background: var(--brand);
+  color: #fff;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* 抽屉里的分组：每个维度一组 chip */
+.sheet-section + .sheet-section {
+  margin-top: 1rem;
+}
+
+.sheet-section-grid {
+  display: grid;
+  gap: 0.375rem;
+  margin-top: 0.375rem;
+}
+
+.sheet-section-grid-cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.sheet-section-grid-cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.sheet-section-grid-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/*
+ * 首字母：25 个字母排成 9 + 9 + 7 三行，末尾是「全部」。
+ *
+ * 「全部」不占普通格：两个字塞进一个字母宽（约 34px）会被压成两行。
+ * 所以它单独占最后一行的三格 —— 视觉上仍然对齐网格，字也不会挤。
+ */
+.sheet-section-grid-cols-9 {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+}
+
+.sheet-section-grid-cols-9 > [aria-label="全部字母"] {
+  grid-column: span 3;
+}
+
+.mobile-shell .filter-chip {
+  height: var(--touch-target);
+  padding-inline: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+/* ── 浮层内部（Radix Portal，不在 .mobile-shell 里）────────────────
+ *
+ * 抽屉被渲染到 document.body 下，所以 `.mobile-shell .xxx` 的后代选择器
+ * 对里面的东西**完全无效**。这里统一用 `[data-shell="mobile"]`
+ * （由 SheetContent 的 shell prop 写上），否则抽屉里每个控件都会退回到
+ * 基础样式：chip 25px、select 30px，比壳里小一圈，看着就是「缩水」。
+ */
+/*
+ * 抽屉里的按钮比例。
+ *
+ * 问题不在「高度不够」，而在**横向被撑满**：网格 `1fr` 让每个按钮占满整格，
+ * 而内容只有两三个字，于是上下 44px、左右 115px，看着像一块被压扁的长条
+ * （实测量过 padding 是 0）。按钮要看起来像一个按钮，靠的是
+ * **纵向厚、横向留白适度**。
+ *
+ * 所以：
+ *   · 高度提到 2.75rem（44px，触控下限不变）；
+ *   · 横向内边距 0.875rem（14px），让文字四周有呼吸；
+ *   · 网格列不再一律 1fr —— 短标签的维度（掌握状态 / 排序 / 每页条数）
+ *     改成 flex-wrap + 内容宽，按钮按自己的字数占宽，不再被拉成等宽长条。
+ */
+/*
+ * 按钮尺寸。
+ *
+ * 44px 是触控下限，但它同时也让「两个字的按钮」显得又高又胖 ——
+ * 60×44 接近正方形，而按钮的观感来自「宽大于高」。所以：
+ *   · 高度收到 40px（2.5rem）：仍在可靠触控范围内（Material 用 48dp、
+ *     Apple 44pt，但 40px 在这类密集筛选面板里是可用的），
+ *   · 横向内边距从 14px 收到 12px：不再把两个字撑开，
+ *   · 字号保持 15px，与下拉一致。
+ *
+ * 结果是按钮与下拉**同高同字号**，一排看过去才是匀称的。
+ */
+[data-shell="mobile"] .filter-chip {
+  height: 2.5rem;
+  padding-inline: 0.75rem;
+  font-size: 0.9375rem;
+}
+
+[data-shell="mobile"] .mobile-sheet-button,
+[data-shell="mobile"] .mobile-sheet-button-primary {
+  height: var(--touch-target);
+  padding-inline: 0.875rem;
+  font-size: 0.9375rem;
+}
+
+/*
+ * 短标签维度：按内容排，不被网格拉满。
+ *
+ * 掌握状态（3 个两字）/ 排序（2 个两字）/ 每页条数（4 个数字）都属于
+ * 「按钮比字宽得多会难看」的那一类，用 flex-wrap 让每颗按自己的内容取宽，
+ * 剩下的空间留在行尾 —— 比硬撑成等宽格子自然得多。
+ */
+[data-shell="mobile"] .sheet-chips-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/*
+ * 抽屉底部两个动作（清空 / 确定）保持等宽平分。
+ *
+ * 它们和筛选 chip 不是一类东西：这里要的是「两个一样大的按钮并排」，
+ * 而不是各自按字数取宽 —— 「清空筛选」4 个字、「确定」2 个字，
+ * 按内容排会一边宽一边窄，看起来像漏了一个。
+ */
+
+/*
+ * 宽度由内容决定，只留一个很窄的下限。
+ *
+ * 试过 `min-width: 4.5rem`（72px）想让数字按钮看起来够宽，结果反了：
+ * 「20 / 50 / 100 / 200」里两个字的只有 2 位数字，被撑到 72px 后
+ * 行内只剩 4 颗按钮 + 3 个 8px 间隙，看起来比「掌握状态」那行更挤。
+ * 反而 `min-width: 3.5rem` 让 2 位与 3 位数字的宽度差收敛，同时
+ * 不把整行推到边缘。
+ */
+[data-shell="mobile"] .sheet-chips-flow .filter-chip {
+  flex: 0 0 auto;
+  min-width: 3.5rem;
+}
+
+/*
+ * 抽屉里的下拉。
+ *
+ * **选择器必须打 .facet-select-trigger**：换成 Radix 之后这里已经不是
+ * 原生 `<select>` 了，而是 Radix 渲染的一个 `role="combobox"` 按钮
+ * （类名 `facet-select-trigger`）。之前写的 `.facet-select select` 一条都
+ * 匹配不到，于是它一直停留在基础样式 —— 30px 高、13px 字，而旁边的按钮
+ * 是 44px。这就是「select 太紧凑、和按钮不匀称」的真正原因。
+ *
+ * 尺寸与 chip 对齐：同高、同字号、同横向内边距，两种控件看起来才是一套的。
+ */
+[data-shell="mobile"] .facet-select-trigger {
+  height: 2.5rem;
+  padding-inline: 0.75rem 2.25rem;
+  border-radius: var(--radius-btn);
+  font-size: 0.9375rem;
+}
+
+[data-shell="mobile"] .facet-select-trigger .facet-select-arrow {
+  right: 0.875rem;
+  width: 1rem;
+  height: 1rem;
+}
+
+.sheet-preview {
+  margin-top: 0.125rem;
+  color: var(--ink-mute);
+  font-size: 0.75rem;
+}
+
+/* ── 关于面板（移动端也是底部抽屉）────────────────────────────── */
+.mobile-about-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--line);
+  padding: 0.5rem 0.75rem;
+}
+
+.mobile-about-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.mobile-about-title strong {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.mobile-about-title span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-mute);
+  font-size: 0.6875rem;
+}
+
+.mobile-about-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem;
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+}
+
+/* 词性对照页在移动端的正文宽度 */
+.mobile-shell .guide-page {
+  margin-inline: auto;
+  max-width: 42rem;
+  padding: 1rem;
+}

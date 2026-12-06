@@ -19,7 +19,7 @@ export function UpdatePrompt({ update }: UpdatePromptProps) {
   return (
     <Dialog open={update.reloading}>
       <SheetContent
-        side="center"
+        shape="center"
         hideClose
         className="max-w-xs p-5"
         aria-labelledby="update-title"

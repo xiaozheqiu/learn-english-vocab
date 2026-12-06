@@ -1,0 +1,922 @@
+/*
+ * 桌面壳（≥ 1024px）。
+ *
+ * 这是**另一套产品**，不是移动端放大版。三处根本差异：
+ *
+ *   1. 筛选常驻左侧、点一下即时生效 —— 鼠标不需要「草稿 + 确定」这套
+ *      为手指和小屏发明的两步提交；
+ *   2. 列表是表格：单词 / 词性 / 释义 / 词形 / 状态五列对齐，行高 40px。鼠标精度
+ *      下 44px 触控行只是在浪费屏幕，一屏能看的词从 12 个涨到 20 个；
+ *   3. 键盘是一等公民：j/k 上下、空格标记、/ 搜索、g 跳等级。
+ *
+ * 所有尺寸在这里写死，不继承任何移动端的值，也没有任何 @media 覆写 ——
+ * 壳由 App 的 useShell 决定，窗口跨过断点时整棵壳重挂。
+ */
+
+.desktop-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+/*
+ * 主内容：左栏 + 内容两列。
+ *
+ * 用 flex 列而不是 grid 摊平整个壳：顶栏下面可能插进 0~2 条横幅
+ * （启动超时 / 只读存储 / 同步中），grid 的固定行数会被它们顶歪，
+ * 而 flex 让主体自然吃掉剩下的高度。
+ */
+.desktop-body {
+  display: grid;
+  grid-template-columns: 20rem minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+
+/* ── 顶栏：横跨两列 ───────────────────────────────────────────── */
+.desktop-topbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  height: 3.5rem;
+  padding-inline: 1.25rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+
+.desktop-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.desktop-brand strong {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.desktop-brand span {
+  color: var(--ink-mute);
+  font-size: 0.75rem;
+}
+
+/* 顶部主导航：下划线式页签，比药丸更像「文档站」，也更省高度 */
+.desktop-nav {
+  display: flex;
+  align-items: stretch;
+  gap: 0.25rem;
+  height: 100%;
+  margin-inline-start: 0.5rem;
+}
+
+.desktop-nav-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 0.75rem;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.desktop-nav-item:hover {
+  color: var(--ink);
+}
+
+.desktop-nav-item[aria-selected="true"] {
+  color: var(--brand-ink);
+  font-weight: 500;
+}
+
+.desktop-nav-item[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0.5rem;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--brand);
+}
+
+.desktop-topbar-spacer {
+  flex: 1;
+}
+
+.desktop-command {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.875rem;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--paper);
+  color: var(--ink-mute);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.desktop-command:hover {
+  border-color: color-mix(in srgb, var(--brand) 35%, var(--line));
+  color: var(--ink-soft);
+}
+
+.desktop-command kbd {
+  padding: 0.0625rem 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  background: var(--card);
+  font-family: inherit;
+  font-size: 0.6875rem;
+}
+
+.desktop-icon-button {
+  display: grid;
+  place-items: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.desktop-icon-button:hover {
+  background: var(--brand-wash);
+  color: var(--brand-ink);
+}
+
+.desktop-banner {
+  flex-shrink: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--due) 25%, var(--line));
+  background: var(--due-wash);
+  padding: 0.25rem 1.25rem;
+  color: var(--due);
+  font-size: 0.75rem;
+}
+
+/* ── 左侧工具列 ───────────────────────────────────────────────── */
+.desktop-sidebar {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--line);
+  background: var(--card);
+  padding: 1rem 0.875rem 1.25rem;
+}
+
+.desktop-search {
+  position: relative;
+}
+
+.desktop-search svg {
+  position: absolute;
+  left: 0.625rem;
+  top: 50%;
+  width: 0.875rem;
+  height: 0.875rem;
+  transform: translateY(-50%);
+  color: var(--ink-mute);
+  pointer-events: none;
+}
+
+.desktop-search input {
+  width: 100%;
+  height: 2rem;
+  padding-left: 1.875rem;
+  padding-right: 2rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--paper);
+  font-size: 0.8125rem;
+}
+
+.desktop-search input:focus {
+  border-color: var(--brand);
+  background: var(--card);
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 20%, transparent);
+}
+
+.desktop-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.desktop-search kbd {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  color: var(--ink-mute);
+  font-size: 0.6875rem;
+  pointer-events: none;
+}
+
+.desktop-search-clear {
+  position: absolute;
+  right: 0.375rem;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-mute);
+  cursor: pointer;
+}
+
+/* 单选组：等级 / 掌握 / 排序 */
+.desktop-facet + .desktop-facet {
+  border-top: 1px solid color-mix(in srgb, var(--line) 65%, var(--card));
+  padding-top: 0.875rem;
+}
+
+.desktop-facet-title {
+  margin: 0 0 0.375rem;
+  color: var(--ink-mute);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.desktop-segment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+/*
+ * 「掌握状态」那三颗（全部 / 未掌握 / 已掌握）。
+ *
+ * 曾经是 `repeat(3, 1fr)` —— 三颗平分整行。但那三个词的字数不同
+ * （2 / 3 / 3），平分之后每颗内部都多出一截左右空白，看起来像被拉长了。
+ * 改成按内容取宽 + 等分剩余空间：`1fr` 保留在**最后**才能让它们铺满，
+ * 所以用 `flex: 1 1 auto` 配合内容宽度，既不空也不挤。
+ *
+ * 注意不能全用 `flex: 1`：那样又变成三等分。这里是「内容宽度 + 平均分配
+ * 剩余」，短的那个自然窄一点，长的宽一点。
+ */
+.desktop-segment-wide {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.desktop-segment-wide .filter-chip {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline: 0.5rem;
+}
+
+.desktop-segment-grid {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 0.1875rem;
+}
+
+.desktop-shell .filter-chip {
+  height: 1.75rem;
+  padding-inline: 0.375rem;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+}
+
+.desktop-shell .filter-chip[aria-pressed="true"] {
+  background: var(--brand-deep);
+  border-color: var(--brand-deep);
+  color: var(--card);
+}
+
+/*
+ * 主筛选（等级）：六个等宽按钮，和「掌握状态」那一组同一个形状。
+ *
+ * 早先这里是「一行一个、带进度条、带条数」的目录式列表。进度条被拿掉了：
+ * 侧栏底部那块深绿卡片已经回答「当前这一段学了多少」，等级按钮再各自带一条
+ * 就成了同一个信息印七遍 —— 七条短条并排时长度差还被压平，谁都读不出来。
+ * 条数同理，底部那块有更准确的分母。
+ *
+ * 五档等级等宽、`短语`/`全部`按内容宽度。
+ *
+ * 七个等分会把每格压到 ~2.3rem，「短语」「全部」两个汉字正好卡在临界 ——
+ * `A1` 没事，但中文按钮会折成「短
+语」。所以前五列各吃一份，后两列
+ * `max-content`：等级那五个永远是 2 字符、宽度本来就一致，中文用自己需要的宽度。
+ */
+.desktop-level-chips {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) max-content max-content;
+  gap: 0.25rem;
+}
+
+/* 侧栏底部的总进度 */
+.desktop-scope {
+  margin-top: auto;
+  padding: 0.75rem;
+  border-radius: 0.625rem;
+  background: var(--brand-deep);
+  color: var(--brand-wash);
+  font-size: 0.75rem;
+}
+
+.desktop-scope-label {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--card);
+}
+
+.desktop-scope-count {
+  margin: 0.375rem 0 0;
+}
+
+.desktop-scope-count strong {
+  color: var(--card);
+  font-weight: 650;
+}
+
+.desktop-scope-track {
+  height: 0.25rem;
+  margin-top: 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 22%, transparent);
+  overflow: hidden;
+}
+
+.desktop-scope-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand-wash);
+}
+
+/*
+ * 词表表格的五道列宽（表头与行共用一份，所以写在这里只写一次）。
+ *
+ *   单词 · 词性 · 释义 · 词形 · 掌握
+ *
+ * 单词 `minmax(9rem, .35fr)`：最长词头 15 字符（`administration`），9rem 起，
+ * 富余的宽度按 0.35 份吃 —— 它不该抢走词形的空间，但也不能截断词。
+ *
+ * 词性 `var(--pos-col)`：**按内容自适应**，由 DesktopWordList 量出这一页最长的
+ * 词性串宽度写进来。不用 CSS 的 `auto`：表头和每一行是互相独立的 grid，各自的
+ * `auto` 只按自己的内容算，表头按「词性」两个字、行按 `prep., conj.(A2), adv.(A2)`
+ * 算，必然错位。也不用 `<table>`：它天然共享列宽，但每改一个格都要重排整张表，
+ * 200 行时翻页明显卡。
+ *
+ * 释义 `minmax(7rem, .6fr)`：中文释义 p95 只有 9 个字符，7rem 够一行。
+ * 词形 `minmax(0, 1.7fr)`：吃掉剩余宽度 —— 它是这张表里最长的内容
+ * （p90 45 字符），也是这次要放大的一列，权重给到最高。
+ * 掌握 `2.5rem`：固定正方形按钮列。
+ */
+/* ── 右侧主体 ─────────────────────────────────────────────────── */
+.desktop-main {
+  --word-columns: minmax(9rem, 0.35fr) var(--pos-col, 7rem) minmax(7rem, 0.6fr) minmax(0, 1.7fr)
+    2.5rem;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  background: var(--card);
+}
+
+/*
+ * 量词性列宽的探针（见 DesktopWordList）。
+ * 不进布局：脱离文档流、不可见、不可点，只是让浏览器算一遍文字宽度。
+ */
+.desktop-pos-probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+/* 每条词性各占一行、互不换行：宽度取其中最大的那个 */
+.desktop-pos-probe > span {
+  display: block;
+  inline-size: max-content;
+  white-space: nowrap;
+}
+
+/* 表头：列对齐的锚点，滚动时不动 */
+.desktop-columns {
+  display: grid;
+  grid-template-columns: var(--word-columns);
+  gap: 1rem;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink-mute);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.desktop-columns > :last-child {
+  text-align: center;
+}
+
+.desktop-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.desktop-entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 行：与 .desktop-columns 同一套列宽 */
+.desktop-entry {
+  display: grid;
+  grid-template-columns: var(--word-columns);
+  align-items: center;
+  gap: 1rem;
+  min-height: 2.5rem;
+  padding: 0.375rem 1.25rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, var(--card));
+}
+
+.desktop-entry:hover {
+  background: color-mix(in srgb, var(--brand-wash) 45%, var(--card));
+}
+
+/* 键盘游标：只有键盘操作时出现（见 desktop page 的 keyboardNav） */
+.desktop-entry[data-cursor="true"] {
+  background: color-mix(in srgb, var(--brand-wash) 80%, var(--card));
+  box-shadow: inset 2px 0 0 var(--brand);
+}
+
+.desktop-entry .headword {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+
+/*
+ * 已掌握的单词用深绿而不是划掉：这个词你还会看到它、还会查它，
+ * 划掉等于宣称「这个词不用认得」—— 那是另一件事。
+ */
+.desktop-entry[data-mastered="true"] .headword {
+  color: var(--brand-ink);
+}
+
+.desktop-entry[data-mastered="true"] .gloss,
+.desktop-entry[data-mastered="true"] .forms,
+.desktop-entry[data-mastered="true"] .pos {
+  opacity: 0.75;
+}
+
+.desktop-entry .gloss {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+/*
+ * 词形与单词**同级字号**（1.0625rem）。
+ *
+ * 它曾经是 0.75rem：比释义还小，一列 `actions, actionable` 缩成灰雾，扫视时
+ * 眼睛本能地跳过 —— 而词形恰恰是这个表的第二主角（认识的词头、不认识的屈折形
+ * 才是要记的东西）。字号打平之后两者读起来是一条词，而不是「主词＋脚注」。
+ *
+ * 仍用 -soft 而不是 -mute：同级字号下再压一档明度，视觉重量就够了，
+ * 不至于和单词抢注意力。
+ */
+.desktop-entry .forms {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.desktop-entry .mastery {
+  width: 1.75rem;
+  height: 1.75rem;
+  justify-self: center;
+}
+
+/* 短句行：三列（英文 / 中文 / 出处） */
+.desktop-sentence {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.75fr) 2.5rem;
+  align-items: center;
+  gap: 1rem;
+  min-height: 2.5rem;
+  padding: 0.375rem 1.25rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, var(--card));
+}
+
+.desktop-sentence:hover {
+  background: color-mix(in srgb, var(--brand-wash) 45%, var(--card));
+}
+
+.desktop-sentence[data-cursor="true"] {
+  background: color-mix(in srgb, var(--brand-wash) 80%, var(--card));
+  box-shadow: inset 2px 0 0 var(--brand);
+}
+
+.desktop-sentence .sentence-en {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  text-decoration: none;
+}
+
+.desktop-sentence .sentence-zh {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
+.desktop-sentence .sentence-meta {
+  justify-content: flex-start;
+  font-size: 0.6875rem;
+}
+
+.desktop-sentence .mastery {
+  width: 1.75rem;
+  height: 1.75rem;
+  justify-self: center;
+}
+
+.desktop-columns-sentences {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.75fr) 2.5rem;
+}
+
+/* 底栏 */
+.desktop-footer {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  height: 2.75rem;
+  padding: 0 1.25rem;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+
+.desktop-footer .pager {
+  margin-inline-start: auto;
+}
+
+.desktop-footer .pager-range {
+  margin-inline-start: 0.75rem;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 1px solid var(--line);
+}
+
+/* 空态 / 加载态 */
+.desktop-empty {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 5rem 2rem;
+  text-align: center;
+}
+
+.desktop-empty svg {
+  width: 2rem;
+  height: 2rem;
+  color: var(--ink-mute);
+}
+
+.desktop-empty strong {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.desktop-empty p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
+.desktop-empty button {
+  height: 1.875rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+  cursor: pointer;
+}
+
+.desktop-empty button:hover {
+  border-color: color-mix(in srgb, var(--brand) 35%, var(--line));
+  background: var(--brand-wash);
+}
+
+.desktop-status {
+  padding: 4rem 1rem;
+  text-align: center;
+  color: var(--ink-mute);
+  font-size: 0.8125rem;
+}
+
+/* ── 关于：桌面端是右上角的浮层卡片，不是抽屉 ───────────────────── */
+.about-card {
+  position: fixed;
+  top: 3.5rem;
+  right: 1rem;
+  z-index: 50;
+  display: flex;
+  width: 24rem;
+  max-height: calc(100dvh - 4.5rem);
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--shadow-float);
+}
+
+.about-card-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--line);
+  padding: 0.5rem 0.25rem 0.5rem 0.75rem;
+}
+
+.about-card-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.about-card-title strong {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.about-card-title span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-mute);
+  font-size: 0.6875rem;
+}
+
+.about-card-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem;
+}
+
+/* 筛选浮层：桌面端作为侧栏的补充（键盘 / 窄桌面），居中弹窗 */
+.sheet-center {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 50;
+  display: flex;
+  max-height: 85vh;
+  width: min(44rem, calc(100vw - 2rem));
+  flex-direction: column;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--shadow-float);
+}
+
+.sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--ink) 35%, transparent);
+  backdrop-filter: blur(1px);
+}
+
+/* 桌面端词性对照：正文宽一点，但仍然是可读的栏宽 */
+.desktop-shell .guide-page {
+  max-width: 46rem;
+  margin-inline: auto;
+  padding: 1.5rem 2rem 3rem;
+}
+
+/* 词性对照：不挂侧栏，占满两列，自己滚动 */
+.desktop-guide-scroll {
+  grid-column: 1 / -1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* 关于浮层的遮罩：极淡 —— 它不是模态，不该把整屏压黑 */
+.about-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+/*
+ * 普通条目列表（短句的来源组）：一行一个名字 + 右侧条数。
+ *
+ * 短句的来源组用的是「一行一个」的列表：来源名有五个字的（「搭配习语」
+ * 「英语九百」），排成等宽 chip 会被截断，而它没有等级那种固定宽度的代号。
+ * 词表的等级是另一种情况 —— 六个代号等长，用 chip 组更省纵向空间。
+ */
+.desktop-plain-list {
+  display: grid;
+  gap: 0.0625rem;
+}
+
+.desktop-plain-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.75rem;
+  padding-inline: 0.4375rem;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background: none;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.desktop-plain-row > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-plain-row > span:last-child {
+  margin-inline-start: auto;
+  flex-shrink: 0;
+}
+
+.desktop-plain-row:hover {
+  background: color-mix(in srgb, var(--brand-wash) 60%, var(--card));
+}
+
+.desktop-plain-row[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--brand) 35%, var(--line));
+  background: var(--brand-wash);
+  color: var(--brand-ink);
+  font-weight: 500;
+}
+
+/* 底栏：左侧是「怎么看」的两组控件，中间是翻页，右侧留空给未来的批量动作 */
+.desktop-footer-group {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.desktop-footer-group + .desktop-footer-group {
+  margin-inline-start: 0.5rem;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 1px solid var(--line);
+}
+
+.desktop-footer-label {
+  color: var(--ink-mute);
+  font-size: 0.6875rem;
+  margin-inline-end: 0.125rem;
+}
+
+.desktop-footer .filter-chip {
+  height: 1.5rem;
+  padding-inline: 0.4375rem;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+}
+
+/* 维度标题右侧的选项数：小一号、浅一档，回答「这一栏还有多少没看」 */
+.desktop-facet-count {
+  margin-inline-start: 0.375rem;
+  color: var(--ink-mute);
+  font-size: 0.625rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/*
+ * 侧栏里的 chip 网格。
+ *
+ * 桌面侧栏比移动抽屉宽得多，同样的选项能排更多列；列数由组件按维度给
+ * （`--facet-columns`），这里只负责高度与间距的密度。
+ */
+.desktop-facet .facet-chips {
+  gap: 0.1875rem;
+}
+
+.desktop-facet .filter-chip {
+  height: 1.75rem;
+  padding-inline: 0.4375rem;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  justify-content: flex-start;
+  gap: 0.25rem;
+}
+
+/* 选中态：深底白字，和移动端抽屉区分开（那边是浅绿） */
+.desktop-facet .filter-chip[aria-pressed="true"] {
+  background: var(--brand-deep);
+  border-color: var(--brand-deep);
+  color: var(--card);
+}
+
+.desktop-facet .filter-chip[aria-pressed="true"] .filter-chip-count {
+  color: var(--card);
+  opacity: 0.7;
+}
+
+/* 下拉与 chip 同高，视觉上属于同一套控件 */
+.desktop-facet .facet-select select {
+  height: 1.75rem;
+  font-size: 0.75rem;
+}
+
+/*
+ * 页签右侧的板块进度。
+ *
+ * 与移动端同理：它是页签标签的一部分，不是独立的一行。字号小一档、
+ * 颜色淡一档，选中页签上用品牌绿。
+ */
+.desktop-nav-progress {
+  margin-inline-start: 0.4375rem;
+  color: var(--ink-mute);
+  font-size: 0.6875rem;
+  font-weight: 400;
+}
+
+.desktop-nav-item[aria-selected="true"] .desktop-nav-progress {
+  color: var(--brand-ink);
+  opacity: 0.8;
+}
+
+/*
+ * 词性列（`n.` / `adj., v.(B2)`）。
+ *
+ * 定宽列，浅色，不斜体：它是「这个词属于什么词类」的速查标签，不该和单词抢重量。
+ * 斜体在这里帮倒忙 —— 释义是中文字，词性一斜就成了「英文注释」，眼睛读完单词
+ * 会跳过它直奔中文。直立体 + 比单词小一档，读起来才是「标签」。
+ *
+ * 长度分两档：九成在 10 字符以内（`n.` / `v., n.`）一行放下；最长的
+ * `v., n.(B2), adj.(A2), adv.(B1)` 是 34 字符，允许折到第二行，超出才省略。
+ */
+.desktop-entry .pos {
+  min-width: 0;
+  color: var(--ink-mute);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+/*
+ * 每段「词性 + 它的等级标」是一个整体，折行时整段换行。
+ * 不加这个的话 `adv.` 会和它的 `(A2)` 断成两行，读起来像两个词性。
+ */
+.desktop-entry .pos-segment {
+  display: inline-block;
+}

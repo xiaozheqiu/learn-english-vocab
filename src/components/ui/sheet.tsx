@@ -4,7 +4,7 @@ import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const Dialog = DialogPrimitive.Root;
-/** 与 Dialog 同义；抽屉/弹窗统一叫 Sheet 更贴近用法 */
+/** 与 Dialog 同义；抽屉 / 弹窗统一叫 Sheet 更贴近用法 */
 export const Sheet = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
 export const DialogClose = DialogPrimitive.Close;
@@ -14,69 +14,81 @@ export const DialogDescription = DialogPrimitive.Description;
 export const SheetTitle = DialogPrimitive.Title;
 export const SheetDescription = DialogPrimitive.Description;
 
+export interface SheetContentProps extends React.ComponentPropsWithoutRef<
+  typeof DialogPrimitive.Content
+> {
+  /**
+   * 三个外形，各对应一种真实用法：
+   * - `bottom`：移动端底部抽屉（筛选、关于）
+   * - `center`：居中弹窗（更新中的遮罩）
+   * - `card`：桌面端贴边浮层（关于）—— 它不是模态，背景不该被压黑
+   */
+  shape?: "bottom" | "center" | "card";
+  /**
+   * 这个浮层属于哪个壳。
+   *
+   * **必须显式传**：Radix 把内容渲染进 Portal，挂到 `document.body` 下，
+   * 已经不在 `.mobile-shell` / `.desktop-shell` 里了。于是所有
+   * `.mobile-shell .filter-chip` 这类后代选择器对浮层内容全部失效 ——
+   * 表现就是「抽屉里的按钮比外面小一圈」（实测 chip 25px 而非 44px）。
+   *
+   * 写上 `data-shell` 后，壳的样式表用 `[data-shell="mobile"] .filter-chip`
+   * 就能命中浮层内部，不必写成 `.mobile-shell, .sheet-bottom` 这种双写。
+   */
+  shell?: "mobile" | "desktop";
+  hideClose?: boolean;
+}
+
 /**
- * 移动端 = 底部抽屉（max-h 85vh，顶部拖拽条，遮罩点击关闭，Esc 关闭，焦点锁定由 Radix 负责）
- * 桌面端同组件但居中弹出的小窗，由调用方选择 side。
+ * 模态浮层外壳（Radix Dialog 只负责行为：焦点锁定、Esc、遮罩点击、aria）。
+ *
+ * 外形由两个壳的 CSS 决定 —— 移动端 `.sheet-bottom` 贴底上滑，
+ * 桌面端 `.sheet-center` 居中。以前这里是同一串 Tailwind 类按 `side` 拼出来的，
+ * 于是「桌面端也要 85vh 限高」这种补丁不断堆进来；现在各写一份，读起来是
+ * 两个东西而不是一个带开关的东西。
  */
 export const SheetContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
-    side?: "bottom" | "right" | "center";
-    hideClose?: boolean;
-  }
->(({ className, children, side = "bottom", hideClose, ...props }, ref) => (
+  SheetContentProps
+>(({ className, children, shape = "bottom", shell, hideClose, ...props }, ref) => (
   <DialogPrimitive.Portal>
-    <DialogPrimitive.Overlay
-      className={cn(
-        "fixed inset-0 z-50 bg-ink/35 backdrop-blur-[1px]",
-        "data-[state=open]:animate-in data-[state=closed]:animate-out",
-        "data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0",
-      )}
-    />
+    <DialogPrimitive.Overlay className={shape === "card" ? "about-overlay" : "sheet-overlay"} />
     <DialogPrimitive.Content
       ref={ref}
+      data-shell={shell}
       className={cn(
-        "fixed z-50 flex flex-col border-line bg-card shadow-float",
-        "data-[state=open]:animate-in data-[state=closed]:animate-out duration-200",
-        side === "bottom" &&
-          "inset-x-0 bottom-0 max-h-[85vh] rounded-t-2xl border-t data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom",
-        /*
-         * center 也要限高：这个弹窗原本只装 5 组短条件，内容自然没超过一屏；
-         * 筛选抽屉加到 7 组（含 26 个字母按钮）后高度到 1217px，而 center 没有
-         * max-h 约束，整块被撑出视口、上下被裁 —— 底部的「确定」直接点不到。
-         * 限到 85vh 与 bottom 一致，内容超了由调用方的 overflow-y-auto 内部滚。
-         */
-        /*
-         * 宽度随视口走，不再固定 max-w-md（448px）。
-         *
-         * 固定宽度在宽屏上很难受：筛选抽屉里有 26 个字母按钮 + 若干条件组，
-         * 448px 下每行只能放 3~4 个、整列拉得很长，而用户屏幕明明有 1440px。
-         * 现在给一个与视口挂钩的宽度阶梯：
-         *
-         *   < 640px   撑满（扣掉左右各 1rem 留白）
-         *   ≥ 640px   560px
-         *   ≥ 1024px  720px
-         *   ≥ 1536px  800px
-         *
-         * 上限 800px 而不是「越宽越好」：再宽，一行里的条件按钮会离得太远，
-         * 眼睛要在屏幕上横扫才能读完一组。
-         */
-        side === "center" &&
-          "left-1/2 top-1/2 max-h-[85vh] w-[calc(100vw-2rem)] sm:w-[560px] lg:w-[720px] 2xl:w-[800px] -translate-x-1/2 -translate-y-1/2 rounded-2xl border data-[state=open]:zoom-in-95 data-[state=closed]:zoom-out-95",
-        side === "right" &&
-          "bottom-0 right-0 h-full w-full max-w-sm border-l data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right",
+        shape === "bottom" ? "sheet-bottom" : shape === "center" ? "sheet-center" : "about-card",
         className,
       )}
+      /*
+       * 下拉开着时，Esc 只收起下拉，不关抽屉。
+       *
+       * Radix 的下拉与抽屉都基于 DismissableLayer，两边的 Esc 监听都挂在
+       * document 上，所以在下拉里 stopPropagation 拦不住抽屉那一层 ——
+       * 实测（e2e 与手点都确认）用户在抽屉里打开一个下拉再按 Esc，
+       * 抽屉会跟着一起关掉，正在改的整组条件全部丢弃。
+       *
+       * 这里改成显式判断：DOM 里还挂着一个 listbox（Radix Select 展开时
+       * 渲染的 `[role="listbox"]`）就说明有下拉开着，那这一下 Esc 归它。
+       */
+      onEscapeKeyDown={(event) => {
+        if (document.querySelector('[role="listbox"]')) {
+          event.preventDefault();
+          return;
+        }
+        props.onEscapeKeyDown?.(event);
+      }}
       {...props}
     >
-      {side === "bottom" && (
-        <div className="flex justify-center py-2.5" aria-hidden="true">
-          <span className="h-1 w-9 rounded-full bg-line" />
+      {shape === "bottom" && (
+        <div className="sheet-handle" aria-hidden="true">
+          <span />
         </div>
       )}
       {!hideClose && (
         <DialogPrimitive.Close
-          className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full text-ink-mute transition-colors hover:bg-brand-wash hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
+          className="mobile-icon-button"
+          style={{ position: "absolute", right: 4, top: 4 }}
           aria-label="关闭"
         >
           <X className="h-4 w-4" aria-hidden="true" />

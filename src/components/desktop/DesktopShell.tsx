@@ -1,0 +1,205 @@
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { Info } from "lucide-react";
+import { DesktopWordList } from "./DesktopWordList";
+import { DesktopSentenceList } from "./DesktopSentenceList";
+import { DesktopAboutCard } from "./DesktopAboutCard";
+import { focusCurrentSearch } from "./searchFocus";
+import { useTabProgress } from "@/hooks/useTabProgress";
+import { AboutSection } from "@/components/Panel/sections/AboutSection";
+import type { ShellProps } from "@/components/contracts";
+import { navigate, type Route } from "@/lib/route";
+
+const GuidePage = lazy(() =>
+  import("@/components/GuidePage").then((module) => ({ default: module.GuidePage })),
+);
+
+const NAV: readonly [Route, string][] = [
+  ["list", "词表"],
+  ["sentences", "短句"],
+  ["guide", "词性对照"],
+];
+
+/**
+ * 桌面壳。
+ *
+ * 与移动壳并列，不复用它的任何布局。三处是有意为之的分歧：
+ *
+ * 1. **左栏常驻**：搜索、等级（带各自进度）、掌握状态、排序、首字母全在左边，
+ *    点一下即时生效。鼠标不需要「草稿 + 确定」—— 那套两步提交是为手指设计的，
+ *    在桌面上只是多一次点击。
+ * 2. **表格而不是卡片列表**：单词 / 词性 / 释义 / 词形 / 状态五列对齐，行高 40px。
+ *    一屏看到 20 个词而不是 12 个，扫视靠列对齐而不是靠留白。
+ * 3. **键盘是一等公民**：j/k 或 ↑↓ 移动游标、空格标记、/ 搜索、⌘F 接管站内搜索。
+ *
+ * 顶栏是下划线式文档导航（不是移动端那种药丸切换器）：桌面端三根页签放得下，
+ * 而且贴着顶边更像「一个可以一直开着的工具站」。
+ */
+export function DesktopShell({
+  store,
+  route,
+  aboutOpen,
+  onAboutOpenChange,
+  installPrompt,
+  onInstall,
+  update,
+  onLogin,
+  onSignOut,
+}: ShellProps) {
+  /**
+   * 顶栏的「搜索」按钮点下去要聚焦**当前页**的搜索框。
+   * 词表页与短句页各自注册，所以这里要记住当前是哪一种。
+   */
+  const [searchKind, setSearchKind] = useState<Route>("list");
+  const progress = useTabProgress();
+  useEffect(() => {
+    if (route === "list" || route === "sentences") setSearchKind(route);
+  }, [route]);
+
+  const jumpToSearch = useCallback(() => {
+    if (searchKind === "guide") {
+      navigate("list");
+      return;
+    }
+    focusCurrentSearch();
+  }, [searchKind]);
+
+  /**
+   * `⌘F` / `Ctrl+F` 接管成站内搜索。
+   *
+   * 桌面用户按 Cmd+F 的意图是「找点什么」，而浏览器的原生查找在这类应用里
+   * 几乎总是找错层（它只找已渲染的 20 行）。接管掉，把焦点送进侧栏搜索框 ——
+   * 那里搜的是全库。
+   */
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "f") return;
+      if (event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      jumpToSearch();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [jumpToSearch]);
+
+  return (
+    <div className="desktop-shell">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-btn focus:bg-card focus:px-3 focus:py-2 focus:text-sm"
+      >
+        跳到主要内容
+      </a>
+
+      <header className="desktop-topbar">
+        <div className="desktop-brand">
+          <strong>Oxford 5000</strong>
+          <span>背单词</span>
+        </div>
+
+        <div className="desktop-nav" role="tablist" aria-label="主导航">
+          {NAV.map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={route === value}
+              className="desktop-nav-item"
+              onClick={() => navigate(value)}
+            >
+              {label}
+              {/*
+                当前板块的掌握数贴在页签右侧，取代内容区里那条独立进度。
+                只在选中的页签上显示：另两页的数字此刻不可见，摆上去只是噪声。
+                词性对照是说明页，没有「掌握」这个概念。
+              */}
+              {route === value && value !== "guide" && progress && progress.total > 0 && (
+                <span className="desktop-nav-progress tnum" data-testid="tab-progress">
+                  {progress.scope} {progress.mastered}/{progress.total}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        <div className="desktop-topbar-spacer" />
+
+        {/*
+          这里原本还有一个「⌘F 搜索」按钮，已删除。
+          它唯一的动作是把焦点送进左侧搜索框 —— 而搜索框就在左栏顶部，
+          常驻可见，点它等于「点一下再去点另一个地方」。快捷键本身保留
+          （见上面的 ⌘F / Ctrl+F 处理），需要键盘的人不受影响。
+        */}
+
+        <button
+          type="button"
+          className="desktop-icon-button"
+          onClick={() => onAboutOpenChange(true)}
+          aria-label="关于"
+          title="关于"
+        >
+          <Info className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </header>
+
+      {store.bootTimeout && (
+        <p className="desktop-banner" role="status" data-testid="top-boot-timeout">
+          本机进度读取超时，先让你进来用；关掉其它标签页后刷新可恢复
+        </p>
+      )}
+      {store.memoryMode && (
+        <p className="desktop-banner" role="status">
+          浏览器禁止本地存储，本次进度不会保存
+        </p>
+      )}
+      {store.cloud === "syncing" && (
+        <p className="desktop-banner" role="status" aria-live="polite" data-testid="top-syncing">
+          正在与云端同步…
+        </p>
+      )}
+      {store.cloud === "error" && store.cloudError && (
+        <p className="desktop-banner" role="status" data-testid="top-sync-error">
+          {store.cloudError}
+        </p>
+      )}
+
+      {/*
+       * `<main>` 必须存在：跳过导航链接指向它，屏读器也靠它宣布「主内容从这里开始」。
+       * 它同时是两列网格（左栏 + 内容），这样页面组件里就不用重复一层定位。
+       */}
+      <main id="main" className="desktop-body">
+        {route === "list" && <DesktopWordList store={store} />}
+        {route === "sentences" && <DesktopSentenceList store={store} />}
+        {route === "guide" && (
+          <div className="desktop-guide-scroll">
+            <div className="guide-page">
+              <Suspense fallback={null}>
+                <GuidePage onBack={() => navigate("list")} />
+              </Suspense>
+            </div>
+          </div>
+        )}
+      </main>
+
+      <DesktopAboutCard
+        open={aboutOpen}
+        onOpenChange={onAboutOpenChange}
+        mastered={store.mastered.size}
+        total={store.words.length}
+      >
+        <AboutSection
+          onOpenGuide={() => {
+            onAboutOpenChange(false);
+            navigate("guide");
+          }}
+          canInstall={Boolean(installPrompt)}
+          onInstall={onInstall}
+          update={update}
+          cloud={store.cloud}
+          cloudError={store.cloudError}
+          onLogin={onLogin}
+          onSignOut={onSignOut}
+        />
+      </DesktopAboutCard>
+    </div>
+  );
+}

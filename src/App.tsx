@@ -1,69 +1,69 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { TabPane } from "@/components/layout/TabPane";
-import { TopBar } from "@/components/layout/TopBar";
-import { WordListPage } from "@/components/WordList";
-import { FloatingPanel } from "@/components/Panel/FloatingPanel";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { MobileShell } from "@/components/mobile/MobileShell";
+import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { UpdatePrompt } from "@/components/UpdatePrompt";
-import { useIsDesktop } from "@/hooks/useMediaQuery";
 import { usePwaUpdate } from "@/hooks/usePwaUpdate";
 import { useVocabStore } from "@/hooks/useVocabStore";
 import { loadCloudClient } from "@/lib/cloud";
-import { navigate, parseRoute, routeHref, type Route } from "@/lib/route";
+import { parseRoute, routeHref, type Route } from "@/lib/route";
 
 /**
- * 词性对照按需加载。
- *
- * 这一页是整棵依赖树里最贵的叶子：react-markdown + remark-gfm 会带进 micromark、
- * mdast-util-*、hast-util-*，打包后 47KB（16KB gz）。而它是个「点进去才看」的
- * 说明页 —— 98% 的打开根本不会访问。静态 import 会让每个首屏都替它付编译成本，
- * 这也是首屏那 4~6 秒里能被消掉的一块。
- *
- * 用 lazy 而不是动态 import + 手写状态：这个页面没有加载态可言（一页静态
- * Markdown），fallback 留空即可；TabPane 已经是懒挂载，模块只会在用户真的
- * 切过去时才开始下载。
+ * 词性对照（`#/guide`）的懒加载在各自的壳里：这一页是整棵依赖树里最贵的叶子
+ * （react-markdown + remark-gfm 带进 micromark / mdast-util-*，约 47KB / 16KB gz），
+ * 而它是个「点进去才看」的说明页。两个壳都用 React.lazy 引它，所以首屏不含它。
  */
-const GuidePage = lazy(() =>
-  import("@/components/GuidePage").then((module) => ({ default: module.GuidePage })),
-);
-
-const ROUTE_TITLES: Record<Route, string> = {
-  list: "词表",
-  guide: "词性对照",
-};
 
 export default function App() {
   return <AppShell />;
 }
 
+/**
+ * 壳的选择：一次判断，整棵树二选一。
+ *
+ * **不是在同一个布局上按宽度切样式**。移动端与桌面端是两棵不同的组件树，
+ * 各自拥有完整的布局、筛选交互与行结构；它们之间只共享数据（useWordList /
+ * useSentenceList）、文本组件和样式 token。
+ *
+ * 为什么这么做：以前是一套 DOM + 若干 `@media` 覆写，结果是桌面端那些
+ * 「侧栏卡片化、44px 触控行、抽屉 + 确定」全都在，只是被放大了一遍。
+ * 想在桌面端点等级立刻生效就得再给每个控件加开关，越写越像补丁堆。
+ *
+ * 代价与边界说清楚：
+ *
+ * 1. 跨过 1024px 时**整棵壳重挂**。筛选条件与页码不会丢 —— 视图对象本来就
+ *    持久化在 localStorage（listView.ts / sentenceView.ts），新壳读回来的是
+ *    同一份。重挂真正丢的只有当前滚动位置和键盘游标：前者因为行高完全不同
+ *    本来也没法照搬，后者在换布局时没有任何意义。
+ * 2. `matchMedia` 在首次渲染时同步取值，不会先画错的壳再切换。
+ * 3. 判断只看宽度，不看 UA：iPad 横屏（1024）进桌面壳，这是对的 ——
+ *    它有的是屏幕，不是手指不够精确。
+ */
+function useShell(): "mobile" | "desktop" {
+  const [shell, setShell] = useState<"mobile" | "desktop">(() =>
+    typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches
+      ? "desktop"
+      : "mobile",
+  );
+
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1024px)");
+    const onChange = (event: MediaQueryListEvent) => setShell(event.matches ? "desktop" : "mobile");
+    setShell(query.matches ? "desktop" : "mobile");
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  return shell;
+}
+
 function AppShell() {
   const store = useVocabStore();
-  const isDesktop = useIsDesktop();
+  const shell = useShell();
   const pwaUpdate = usePwaUpdate();
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
   const [aboutOpen, setAboutOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<void> } | null>(null);
   const aboutTrigger = useRef<HTMLElement | null>(null);
-
-  /**
-   * 空闲时预取词性对照的代码。
-   *
-   * lazy 之后第一次点进去要等模块下载 + 解析，中间是空白帧 —— 实测会让
-   * 「点开词性对照」出现 100~300ms 的空页。用户几乎不会在首屏就点它，
-   * 所以等到浏览器空闲再拉，等于把这段等待挪到人不在看的时候；流量成本
-   * 只有真要用它的人才会付（首屏 chunk 已经不含它了）。
-   */
-  useEffect(() => {
-    const prefetch = () => void import("@/components/GuidePage");
-    const idle = window as unknown as {
-      requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => number;
-    };
-    if (typeof idle.requestIdleCallback === "function") {
-      idle.requestIdleCallback(prefetch, { timeout: 3000 });
-      return;
-    }
-    const timer = setTimeout(prefetch, 1500);
-    return () => clearTimeout(timer);
-  }, []);
 
   /* ── 路由 ──────────────────────────────────────────────────── */
   useEffect(() => {
@@ -136,26 +136,11 @@ function AppShell() {
     setInstallPrompt(null);
   }, [installPrompt]);
 
-  const openAbout = useCallback(() => {
-    aboutTrigger.current = document.activeElement as HTMLElement | null;
-    setAboutOpen(true);
-  }, []);
-
-  /**
-   * 登录 / 退出。
-   *
-   * 只收密码：账号是构建期注入的唯一邮箱（见 cloudClient 的 cloudEmail）。
-   * 登录要等 supabase-js 懒加载 + 一次网络往返，所以照样走云端的 lazy chunk。
-   * 登录成功后触发一次同步，把本机已有的历史进度一次性搬上云 —— 这就是
-   * 「手机上已经学过的那批词」进数据库的路径，不需要额外的迁移脚本。
-   */
   /**
    * 登录。
    *
    * 登录期间界面要能看出「在干活」：状态先置 syncing，再走 认证 → 同步。
-   * 早先这里是 `await loadCloudClient()` 开头，模块没下载完之前没有任何反馈，
-   * 慢网络上看起来就是「点了没反应」；现在模块在打开关于面板时就已经预取（见下），
-   * 这里通常直接命中缓存。
+   * 模块在打开关于面板时就已经预取（见下），这里通常直接命中缓存。
    */
   const handleLogin = useCallback(
     async (password: string): Promise<string | null> => {
@@ -200,91 +185,22 @@ function AppShell() {
     );
   }
 
-  /* ── 主壳 ──────────────────────────────────────────────────── */
-  const activeRoute = route;
+  const shellProps = {
+    store,
+    route,
+    aboutOpen,
+    onAboutOpenChange,
+    installPrompt,
+    onInstall: install,
+    update: pwaUpdate,
+    onLogin: handleLogin,
+    onSignOut: handleSignOut,
+  };
 
   return (
-    <div className="flex h-[100dvh] flex-col overflow-hidden bg-paper">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-btn focus:bg-card focus:px-3 focus:py-2 focus:text-sm focus:shadow-float"
-      >
-        跳到主要内容
-      </a>
-
-      <div className="mx-auto w-full max-w-5xl shrink-0">
-        <TopBar
-          title={isDesktop ? "Oxford 5000" : ROUTE_TITLES[activeRoute]}
-          onOpenAbout={openAbout}
-          navigation={
-            isDesktop && (
-              <div className="flex items-center gap-1" role="tablist" aria-label="主导航">
-                {(
-                  [
-                    ["list", "词表"],
-                    ["guide", "词性对照"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeRoute === value}
-                    onClick={() => navigate(value)}
-                    className={
-                      activeRoute === value
-                        ? "rounded-btn bg-brand-wash px-3 py-1.5 text-[13px] font-medium text-brand-ink"
-                        : "rounded-btn px-3 py-1.5 text-[13px] text-ink-soft hover:bg-brand-wash/60 hover:text-ink"
-                    }
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )
-          }
-          memoryMode={store.memoryMode}
-          bootTimeout={store.bootTimeout}
-          syncing={store.cloud === "syncing"}
-          syncError={store.cloud === "error" ? store.cloudError : ""}
-        />
-      </div>
-
-      {/*
-        两个页面常驻：第一次进入后一直挂着，切 tab 只改 hidden。
-        这样词表的筛选、页码与滚动位置都留着；词性对照也是独立路由，
-        同样不能把词表顶掉，否则从顶栏点进去再回来，搜索词和页码就没了。
-      */}
-      <main id="main" className="min-h-0 w-full flex-1">
-        <TabPane active={activeRoute === "list"}>
-          <WordListPage store={store} />
-        </TabPane>
-        <TabPane active={activeRoute === "guide"}>
-          <Suspense fallback={null}>
-            <GuidePage onBack={() => navigate("list")} />
-          </Suspense>
-        </TabPane>
-      </main>
-
-      <FloatingPanel
-        open={aboutOpen}
-        onOpenChange={onAboutOpenChange}
-        store={store}
-        onOpenGuide={() => {
-          setAboutOpen(false);
-          navigate("guide");
-        }}
-        canInstall={Boolean(installPrompt)}
-        onInstall={install}
-        update={pwaUpdate}
-        onLogin={handleLogin}
-        onSignOut={handleSignOut}
-      />
-
-      {/* 深链兜底：导航后把 hash 对齐到实际渲染的页面 */}
-      <span className="hidden">{routeHref(activeRoute)}</span>
-
+    <>
+      {shell === "desktop" ? <DesktopShell {...shellProps} /> : <MobileShell {...shellProps} />}
       <UpdatePrompt update={pwaUpdate} />
-    </div>
+    </>
   );
 }
