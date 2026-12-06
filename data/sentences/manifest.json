@@ -1,0 +1,438 @@
+[
+  {
+    "id": "eslfast-1",
+    "group": "eslfast",
+    "label": "日常对话",
+    "part": 1,
+    "parts": 3,
+    "count": 1446,
+    "topics": [
+      "日常生活 一",
+      "日常生活 二",
+      "日常生活 三",
+      "约会交友",
+      "娱乐",
+      "饮食"
+    ]
+  },
+  {
+    "id": "eslfast-2",
+    "group": "eslfast",
+    "label": "日常对话",
+    "part": 2,
+    "parts": 3,
+    "count": 1257,
+    "topics": [
+      "健康医疗",
+      "住房",
+      "工作求职",
+      "餐厅",
+      "安全",
+      "校园生活",
+      "购物",
+      "运动"
+    ]
+  },
+  {
+    "id": "eslfast-3",
+    "group": "eslfast",
+    "label": "日常对话",
+    "part": 3,
+    "parts": 3,
+    "count": 563,
+    "topics": [
+      "交通",
+      "旅行",
+      "投票选举"
+    ]
+  },
+  {
+    "id": "conv-1",
+    "group": "conv",
+    "label": "场景会话",
+    "part": 1,
+    "parts": 15,
+    "count": 818,
+    "topics": [
+      "闲聊"
+    ]
+  },
+  {
+    "id": "conv-2",
+    "group": "conv",
+    "label": "场景会话",
+    "part": 2,
+    "parts": 15,
+    "count": 1243,
+    "topics": [
+      "大学生活",
+      "图书馆"
+    ]
+  },
+  {
+    "id": "conv-3",
+    "group": "conv",
+    "label": "场景会话",
+    "part": 3,
+    "parts": 15,
+    "count": 1184,
+    "topics": [
+      "转学",
+      "社交",
+      "约会"
+    ]
+  },
+  {
+    "id": "conv-4",
+    "group": "conv",
+    "label": "场景会话",
+    "part": 4,
+    "parts": 15,
+    "count": 1196,
+    "topics": [
+      "租房 一",
+      "租房 二"
+    ]
+  },
+  {
+    "id": "conv-5",
+    "group": "conv",
+    "label": "场景会话",
+    "part": 5,
+    "parts": 15,
+    "count": 1282,
+    "topics": [
+      "租房 三",
+      "公交"
+    ]
+  },
+  {
+    "id": "conv-6",
+    "group": "conv",
+    "label": "场景会话",
+    "part": 6,
+    "parts": 15,
+    "count": 915,
+    "topics": [
+      "日常生活"
+    ]
+  },
+  {
+    "id": "conv-7",
+    "group": "conv",
+    "label": "场景会话",
+    "part": 7,
+    "parts": 15,
+    "count": 1450,
+    "topics": [
+      "购物"
+    ]
+  },
+  {
+    "id": "conv-8",
+    "group": "conv",
+    "label": "场景会话",
+    "part": 8,
+    "parts": 15,
+    "count": 1346,
+    "topics": [
+      "银行",
+      "饮食"
+    ]
+  },
+  {
+    "id": "conv-9",
+    "group": "conv",
+    "label": "场景会话",
+    "part": 9,
+    "parts": 15,
+    "count": 1287,
+    "topics": [
+      "餐厅",
+      "买车",
+      "开车"
+    ]
+  },
+  {
+    "id": "conv-10",
+    "group": "conv",
+    "label": "场景会话",
+    "part": 10,
+    "parts": 15,
+    "count": 785,
+    "topics": [
+      "健康"
+    ]
+  },
+  {
+    "id": "conv-11",
+    "group": "conv",
+    "label": "场景会话",
+    "part": 11,
+    "parts": 15,
+    "count": 1055,
+    "topics": [
+      "就业求职",
+      "失业"
+    ]
+  },
+  {
+    "id": "conv-12",
+    "group": "conv",
+    "label": "场景会话",
+    "part": 12,
+    "parts": 15,
+    "count": 834,
+    "topics": [
+      "旅行"
+    ]
+  },
+  {
+    "id": "conv-13",
+    "group": "conv",
+    "label": "场景会话",
+    "part": 13,
+    "parts": 15,
+    "count": 1416,
+    "topics": [
+      "酒店",
+      "买房"
+    ]
+  },
+  {
+    "id": "conv-14",
+    "group": "conv",
+    "label": "场景会话",
+    "part": 14,
+    "parts": 15,
+    "count": 1483,
+    "topics": [
+      "卖房",
+      "社区",
+      "犯罪与治安"
+    ]
+  },
+  {
+    "id": "conv-15",
+    "group": "conv",
+    "label": "场景会话",
+    "part": 15,
+    "parts": 15,
+    "count": 595,
+    "topics": [
+      "投票选举"
+    ]
+  },
+  {
+    "id": "reading-1",
+    "group": "reading",
+    "label": "分级阅读",
+    "part": 1,
+    "parts": 7,
+    "count": 1354,
+    "topics": [
+      "kidsenglish / 儿童阅读 一 (Start Reading I)",
+      "kidsenglish2 / 儿童阅读 二 (Start Reading II)",
+      "kidsenglish3 / 儿童阅读 三 (Start Reading III)",
+      "supereasy / 超简单阅读 (Super Easy Reading)"
+    ]
+  },
+  {
+    "id": "reading-2",
+    "group": "reading",
+    "label": "分级阅读",
+    "part": 2,
+    "parts": 7,
+    "count": 1008,
+    "topics": [
+      "easyread / 简单阅读 (Easy Reading)",
+      "begin1 / 英语一级 (English Level 1)"
+    ]
+  },
+  {
+    "id": "reading-3",
+    "group": "reading",
+    "label": "分级阅读",
+    "part": 3,
+    "parts": 7,
+    "count": 1127,
+    "topics": [
+      "begin2 / 英语二级 (English Level 2)",
+      "begin3 / 英语三级 (English Level 3)"
+    ]
+  },
+  {
+    "id": "reading-4",
+    "group": "reading",
+    "label": "分级阅读",
+    "part": 4,
+    "parts": 7,
+    "count": 1040,
+    "topics": [
+      "begin4 / 英语四级 (English Level 4)",
+      "begin5 / 英语五级 (English Level 5)"
+    ]
+  },
+  {
+    "id": "reading-5",
+    "group": "reading",
+    "label": "分级阅读",
+    "part": 5,
+    "parts": 7,
+    "count": 1469,
+    "topics": [
+      "begin6 / 英语六级 (English Level 6)",
+      "gradedread1 / 分级阅读 一 (New Graded Reading 1)",
+      "gradedread2 / 分级阅读 二 (New Graded Reading 2)",
+      "gradedread3 / 分级阅读 三 (New Graded Reading 3)"
+    ]
+  },
+  {
+    "id": "reading-6",
+    "group": "reading",
+    "label": "分级阅读",
+    "part": 6,
+    "parts": 7,
+    "count": 1349,
+    "topics": [
+      "gradedread4 / 分级阅读 四 (New Graded Reading 4)",
+      "gradedread5 / 分级阅读 五·科学 (New Graded Reading 5)",
+      "eslread / 学习者365篇短文 (365 Essays)"
+    ]
+  },
+  {
+    "id": "reading-7",
+    "group": "reading",
+    "label": "分级阅读",
+    "part": 7,
+    "parts": 7,
+    "count": 851,
+    "topics": [
+      "people / 100个美国人 (100 American People)",
+      "essays / 短文百篇 (100 Essays)"
+    ]
+  },
+  {
+    "id": "oxford",
+    "group": "oxford",
+    "label": "牛津短语",
+    "part": 1,
+    "parts": 1,
+    "count": 750,
+    "topics": [
+      "Oxford Phrase List A1",
+      "Oxford Phrase List A2",
+      "Oxford Phrase List B1",
+      "Oxford Phrase List B2",
+      "Oxford Phrase List C1"
+    ]
+  },
+  {
+    "id": "talk",
+    "group": "talk",
+    "label": "句型基础",
+    "part": 1,
+    "parts": 1,
+    "count": 1000,
+    "topics": [
+      "Speaking Basics I / 口语基础 一",
+      "Speaking Basics II / 口语基础 二",
+      "Speaking Basics III / 口语基础 三"
+    ]
+  },
+  {
+    "id": "e900",
+    "group": "e900",
+    "label": "英语900句",
+    "part": 1,
+    "parts": 1,
+    "count": 900,
+    "topics": [
+      "Book 1",
+      "Book 2",
+      "Book 3",
+      "Book 4",
+      "Book 5",
+      "Book 6"
+    ]
+  },
+  {
+    "id": "collins-1",
+    "group": "collins",
+    "label": "功能会话",
+    "part": 1,
+    "parts": 2,
+    "count": 1106,
+    "topics": [
+      "Book 1"
+    ]
+  },
+  {
+    "id": "collins-2",
+    "group": "collins",
+    "label": "功能会话",
+    "part": 2,
+    "parts": 2,
+    "count": 1106,
+    "topics": [
+      "Book 2"
+    ]
+  },
+  {
+    "id": "pmp",
+    "group": "pmp",
+    "label": "会话策略",
+    "part": 1,
+    "parts": 1,
+    "count": 931,
+    "topics": [
+      "Chapter 1 Greetings and Introductions",
+      "Chapter 2 Talking about Yourself and Others",
+      "Chapter 3 Asking and Answering Questions",
+      "Chapter 4 Making Conversation",
+      "Chapter 5 Making Plans",
+      "Chapter 6 Making Requests and Offers",
+      "Chapter 7 Expressing Opinions and Feelings",
+      "Chapter 8 Giving Advice and Warnings",
+      "Chapter 9 Complaining and Apologizing",
+      "Chapter 10 Shopping and Money",
+      "Chapter 11 Eating Out and Food",
+      "Chapter 12 Travel and Transportation",
+      "Chapter 13 Health and Emergencies",
+      "Chapter 14 Work and Study"
+    ]
+  },
+  {
+    "id": "vui-1",
+    "group": "vui",
+    "label": "搭配习语",
+    "part": 1,
+    "parts": 3,
+    "count": 2404,
+    "topics": [
+      "Collocations / 搭配"
+    ]
+  },
+  {
+    "id": "vui-2",
+    "group": "vui",
+    "label": "搭配习语",
+    "part": 2,
+    "parts": 3,
+    "count": 1551,
+    "topics": [
+      "Phrasal Verbs / 短语动词"
+    ]
+  },
+  {
+    "id": "vui-3",
+    "group": "vui",
+    "label": "搭配习语",
+    "part": 3,
+    "parts": 3,
+    "count": 1600,
+    "topics": [
+      "Idioms / 习语"
+    ]
+  }
+]

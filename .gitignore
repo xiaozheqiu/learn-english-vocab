@@ -22,7 +22,13 @@ dev-dist/
 #    - A1..C1.json     忽略：由 data/*.js 转出，npm run data 可重建
 #    - zh-*.json       忽略：同上，释义分包（与词表同序对齐）
 #    - fam-*.json      忽略：由 word-families.json 按板块切出，随 data/*.js 变
+#    - sentences/*.json 忽略：由 data/sentences/*.js 转出，npm run data 可重建
+#
+# 短句源 data/sentences/*.js 入库（与 data/A1..C1.js 同级）：它由
+# scripts/import-sentences.mjs 从仓库外的 English_Spoken_Corpus 生成，
+# CI 上没有那份语料，只能从入库的源文件构建。
 
 data/oxford/.cache.json
 
 src/data/*.json
+src/data/sentences/
