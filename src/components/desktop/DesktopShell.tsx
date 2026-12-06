@@ -1,10 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Info } from "lucide-react";
 import { DesktopWordList } from "./DesktopWordList";
 import { DesktopSentenceList } from "./DesktopSentenceList";
 import { DesktopAboutCard } from "./DesktopAboutCard";
 import { focusCurrentSearch } from "./searchFocus";
 import { useTabProgress } from "@/hooks/useTabProgress";
+import { keyKind } from "@/lib/masteryKey";
 import { AboutSection } from "@/components/Panel/sections/AboutSection";
 import type { ShellProps } from "@/components/contracts";
 import { navigate, type Route } from "@/lib/route";
@@ -51,6 +52,17 @@ export function DesktopShell({
    */
   const [searchKind, setSearchKind] = useState<Route>("list");
   const progress = useTabProgress();
+  /*
+   * 「关于」里的分子分母必须是同一批东西。
+   *
+   * `store.mastered` 是词表与短句共用的 Map，直接取 `.size` 会把短句的标记
+   * 也算进「已掌握 N 个」—— 而分母是词表的 4955 条，两者对不上。改按
+   * key 类型分开数（`keyKind` 是唯一判断入口）。
+   */
+  const masteredWords = useMemo(
+    () => [...store.mastered.keys()].filter((key) => keyKind(key) === "word").length,
+    [store.mastered],
+  );
   useEffect(() => {
     if (route === "list" || route === "sentences") setSearchKind(route);
   }, [route]);
@@ -183,7 +195,7 @@ export function DesktopShell({
       <DesktopAboutCard
         open={aboutOpen}
         onOpenChange={onAboutOpenChange}
-        mastered={store.mastered.size}
+        mastered={masteredWords}
         total={store.words.length}
       >
         <AboutSection

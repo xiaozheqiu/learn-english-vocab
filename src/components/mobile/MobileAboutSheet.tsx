@@ -34,7 +34,7 @@ export function MobileAboutSheet({
                 <strong>关于</strong>
               </DialogTitle>
               <DialogDescription className="tnum">
-                已掌握 {mastered} 个 · 全库 {total} 条
+                词表已掌握 {mastered} / {total}
               </DialogDescription>
             </div>
             <button

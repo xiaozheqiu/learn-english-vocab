@@ -12,7 +12,7 @@
  * 所以：本文件只放不碰网络的东西，`cloudClient.ts` 才是重的那一半。
  */
 import type { CloudState } from "./cloudState";
-import { buildBucketMap, migrateKey } from "./masteryKey";
+import { buildBucketMap, isSentenceKey, migrateKey } from "./masteryKey";
 
 export type { CloudState };
 
@@ -105,23 +105,6 @@ export function mergeMastery(
  * 旧行本身不清洗：删云端数据要额外权限与确认，而这些行不匹配任何词条、
  * 不会再影响任何界面。留着的成本是几行死数据，删错的成本是用户进度。
  */
-/**
- * 短句主键的前缀。
- *
- * 与 `lib/sentences.ts` 的 `sentenceKey()` 同一口径：`SENT|<分片>|<英文原句>`。
- *
- * 这里**必须先于「段数」判断拦下来**。旧主键规则是「至少 3 段就是旧格式」，
- * 而短句 key 恰好也是 3 段、英文里还可能有 `|` —— 落到下面那套换算里，
- * 同一片的所有句子会被当成「同一个词的多个词性行」压成一条
- * `SENT|eslfast-1`：词表里不存在这个 key，界面上看不见，而真正的句子
- * 进度一到云端就全丢，且不报任何错。
- */
-const SENTENCE_KEY_PREFIX = "SENT|";
-
-function isSentenceKey(key: string): boolean {
-  return key.startsWith(SENTENCE_KEY_PREFIX);
-}
-
 export function normalizeRemoteKeys(
   remote: ReadonlyMap<string, RemoteRow>,
   buckets?: ReadonlyMap<string, string>,

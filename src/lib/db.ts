@@ -9,7 +9,7 @@
  * 隐私模式打不开 IDB 时整体降级为内存态，由上层展示「本次进度不会保存」。
  */
 import { openDB, type DBSchema, type IDBPDatabase, type OpenDBCallbacks } from "idb";
-import { SENTENCE_KEY_PREFIX, migrateKey, remapWithBuckets } from "./masteryKey";
+import { isLegacyWordKey, migrateKey, remapWithBuckets } from "./masteryKey";
 import {
   DB_NAME,
   DB_VERSION,
@@ -607,14 +607,12 @@ function needsKeyMigration(masteryKeys: Iterable<string>, migrated: boolean): bo
   if (migrated) return false;
   for (const key of masteryKeys) {
     /*
-     * 短句 key 是 `SENT|分片|英文`，**恰好三段**，与旧词表主键的段数撞车。
-     * 不排除它们的话，任何用短句的人都会被判定成「有旧格式待迁移」，
-     * 于是每次启动都白跑一遍全表迁移 —— 而短句从加入起就是新格式，没有
-     * 任何东西要迁。
+     * 判据收进 `isLegacyWordKey()`：它内部会先排除短句键
+     * （`SENT|分片|英文` 恰好三段，与旧词表主键的段数撞车）。早先这里直接写
+     * `split("|").length >= 3`，于是任何用过短句的人都被判成「有待迁移」，
+     * 每次启动白跑一遍全表迁移。
      */
-    if (key.startsWith(SENTENCE_KEY_PREFIX)) continue;
-    // 新主键恰好两段：`A1|word` / `PHRASE|have to`；旧格式至少三段
-    if (key.split("|").length >= 3) return true;
+    if (isLegacyWordKey(key)) return true;
   }
   return false;
 }

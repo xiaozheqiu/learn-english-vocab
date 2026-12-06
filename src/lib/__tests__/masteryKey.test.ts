@@ -3,6 +3,9 @@ import { normalizeRemoteKeys, type RemoteRow } from "../cloud";
 import {
   buildBucketMap,
   buildBucketMapFromWords,
+  isLegacyWordKey,
+  isSentenceKey,
+  keyKind,
   migrateKey,
   migrateKeys,
   remapWithBuckets,
@@ -126,6 +129,47 @@ describe("旧主键换算", () => {
   it("批量换算会去重", () => {
     const out = migrateKeys(["A1|arm|n.", "C1|arm|v.", "A1|abandon|v."]);
     expect(out.sort()).toEqual(["A1|abandon", "A1|arm"]);
+  });
+});
+
+/**
+ * key 类型判断的单一入口。
+ *
+ * 这一组守的是**结构契约**而不是某个具体行为：所有需要区分「这是词表键还是
+ * 短句键」的地方都必须走 `keyKind()` / `isSentenceKey()`，不能再各自写
+ * `split("|").length >= 3` 或 `startsWith("SENT|")`。
+ *
+ * 背景：同一处「段数撞车」在云端归一化与本地迁移各爆过一次，每次都静默吞掉
+ * 一批短句进度。把判断收成一个函数，是让第三次不会再发生。
+ */
+describe("key 类型判断", () => {
+  it("词表键是 word、短句键是 sentence", () => {
+    expect(keyKind("A1|about")).toBe("word");
+    expect(keyKind("PHRASE|have to")).toBe("word");
+    expect(keyKind("SENT|eslfast-1|Hello.")).toBe("sentence");
+  });
+
+  it("短句键即使含竖线（4 段）仍判为 sentence", () => {
+    expect(keyKind("SENT|conv-1|A | B")).toBe("sentence");
+  });
+
+  it("旧版词表主键是词表键，不是短句键", () => {
+    expect(keyKind("A1|arm|n.")).toBe("word");
+    expect(isSentenceKey("A1|arm|n.")).toBe(false);
+  });
+
+  /*
+   * 这条是 `needsKeyMigration` 的判据。短句键三段，若不排除，任何用过短句的
+   * 人都被判成「有待迁移」，每次启动白跑一遍全表迁移。
+   */
+  it("旧格式判据排除短句键", () => {
+    expect(isLegacyWordKey("A1|arm|n.")).toBe(true);
+    expect(isLegacyWordKey("C1|arm|v.|123")).toBe(true);
+    // 新格式两段
+    expect(isLegacyWordKey("A1|about")).toBe(false);
+    // 短句三段，但不是旧词表主键
+    expect(isLegacyWordKey("SENT|eslfast-1|Hello.")).toBe(false);
+    expect(isLegacyWordKey("SENT|conv-1|A | B")).toBe(false);
   });
 });
 

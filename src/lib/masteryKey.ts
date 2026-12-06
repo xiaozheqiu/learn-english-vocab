@@ -28,12 +28,68 @@
 import { PHRASE_LEVEL } from "./types";
 
 /**
+ * 掌握键的**类型**。
+ *
+ * ## 为什么要有这个类型
+ *
+ * 库里同一个 `mastery` 表存着两种东西：词表的「已掌握」和短句的「已掌握」。
+ * 它们的 key 形状不同，但**没有任何结构性的标记**说明某一行是哪一种 ——
+ * 只能靠字符串形状去猜：
+ *
+ *   词表  A1|about            两段
+ *   短句  SENT|eslfast-1|Hi.   三段
+ *
+ * 而旧版词表主键 `A1|arm|n.` 也是三段。于是「三段」这个判据同时命中两种
+ * 完全不同含义的东西 —— 这个 bug 已经真实发生过两次（云端归一化、
+ * 本地迁移各一次），每次都静默吞掉一批进度。
+ *
+ * ## 根治方式
+ *
+ * 把「这个 key 是什么」变成一次**显式判断**，所有需要区分的地方都调它，
+ * 而不是各自写 `split("|").length >= 3` 或 `startsWith("SENT|")`。
+ * 将来再出现第三种 key（比如「短语」独立成表），只要改这一个函数。
+ *
+ * @see `keyKind()` 是唯一的判断入口。
+ */
+export type KeyKind = "word" | "sentence";
+
+/**
  * 短句主键前缀，与 `lib/sentences.ts` 的 `sentenceKey()` 同一口径。
  *
- * 在 masteryKey 这一层显式认它，理由见 `migrateKey` 里的注释：短句 key 的
- * 段数与旧词表主键撞车，任何「按段数判断」的地方都会误伤它。
+ * **不要直接用它做判断** —— 用 `keyKind()`。这里导出只是为了让生成短句 key
+ * 的那一侧（以及测试）能引用同一个常量。
  */
 export const SENTENCE_KEY_PREFIX = "SENT|";
+
+/**
+ * 判断一个掌握键属于哪一类。
+ *
+ * 这是**唯一**允许按 key 形状判断的地方。其他所有代码都该调它 ——
+ * 散落各处的 `startsWith("SENT|")` 与 `split("|").length` 正是这个 bug
+ * 反复复发的原因。
+ */
+export function keyKind(key: string): KeyKind {
+  return key.startsWith(SENTENCE_KEY_PREFIX) ? "sentence" : "word";
+}
+
+/** 是不是短句的键（`keyKind` 的便捷包装） */
+export function isSentenceKey(key: string): boolean {
+  return keyKind(key) === "sentence";
+}
+
+/**
+ * 是不是**旧版词表主键**（`等级|单词|词性[|序号]`，四段以内、至少三段）。
+ *
+ * 短句键虽然也是三段，但它不是旧词表主键 —— 所以这里先排除短句。
+ * 把这条判断收进函数，是为了让「段数」这个脆弱的形状判据只出现在一个地方：
+ * 早先 DB 层自己写 `key.split("|").length >= 3`，于是短句被当成「有待迁移」，
+ * 每次启动都白跑一遍全表迁移。
+ */
+export function isLegacyWordKey(key: string): boolean {
+  if (isSentenceKey(key)) return false;
+  // 新主键恰好两段：`A1|word` / `PHRASE|have to`；旧格式至少三段
+  return key.split("|").length >= 3;
+}
 
 /** 抓取时漏进词头的 slug 残留；与 scripts/merge-words.py 的 WORD_FIX 同一份 */
 const WORD_FIX: Record<string, string> = {
@@ -75,7 +131,7 @@ export function migrateKey(oldKey: string): string {
    * 这个判断必须放在 migrateKey 里而不是各调用点：`migrateMasteryKeys` 会遍历
    * 整张 mastery 表（词表与短句共用），漏一处就是一批数据没了。
    */
-  if (oldKey.startsWith(SENTENCE_KEY_PREFIX)) return oldKey;
+  if (isSentenceKey(oldKey)) return oldKey;
 
   const parts = oldKey.split("|");
   // 旧格式至少 3 段：等级|单词|词性[|序号]。段数不对就当它已经是新格式
@@ -92,7 +148,7 @@ export function migrateKey(oldKey: string): string {
 /** 旧 key 拆出来的 (板块, 单词)；不是旧格式则 null */
 function splitOldKey(oldKey: string): { level: string; word: string } | null {
   // 短句 key 不是旧词表主键，没有 (等级, 单词) 可拆
-  if (oldKey.startsWith(SENTENCE_KEY_PREFIX)) return null;
+  if (isSentenceKey(oldKey)) return null;
   const parts = oldKey.split("|");
   if (parts.length < 3) return null;
   const raw = parts[1] ?? "";
@@ -125,7 +181,7 @@ export function migrateKeys(oldKeys: Iterable<string>): string[] {
      * 一个错误的 key；不命中时才走 migrateKey（那里有同样的守卫）。
      * 两条路都要堵，不能只堵一条。
      */
-    if (key.startsWith(SENTENCE_KEY_PREFIX)) {
+    if (isSentenceKey(key)) {
       out.add(key);
       continue;
     }

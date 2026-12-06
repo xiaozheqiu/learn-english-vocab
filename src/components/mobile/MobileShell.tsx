@@ -8,6 +8,7 @@ import { AboutSection } from "@/components/Panel/sections/AboutSection";
 import type { ShellProps } from "@/components/contracts";
 import { navigate, type Route } from "@/lib/route";
 import { useTabProgress } from "@/hooks/useTabProgress";
+import { keyKind } from "@/lib/masteryKey";
 import { cn } from "@/lib/utils";
 
 const GuidePage = lazy(() =>
@@ -41,6 +42,11 @@ export function MobileShell({
   onSignOut,
 }: ShellProps) {
   const progress = useTabProgress();
+  /* 分子分母必须是同一批东西：词表的「已掌握」不该把短句的标记算进去 */
+  const masteredWords = useMemo(
+    () => [...store.mastered.keys()].filter((key) => keyKind(key) === "word").length,
+    [store.mastered],
+  );
 
   const aboutContent = useMemo(
     () => (
@@ -180,7 +186,7 @@ export function MobileShell({
       <MobileAboutSheet
         open={aboutOpen}
         onOpenChange={onAboutOpenChange}
-        mastered={store.mastered.size}
+        mastered={masteredWords}
         total={store.words.length}
       >
         {aboutContent}
