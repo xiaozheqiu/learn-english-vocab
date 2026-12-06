@@ -33,7 +33,7 @@ where t.tgrelid = 'public.mastery'::regclass and not t.tgisinternal;
 /*
  * 种行前要先有一个 user：mastery.user_id 有外键指向 auth.users。
  * 早先这里直接用一个全零 uuid，在真库上必然报 23503 外键错误 ——
- * 而那段包在 begin/rollback 里，于是后两步被「transaction aborted」连带打挂，
+ * 而那段包在 begin/rollback 里，于是后面几步被「transaction aborted」连带打挂，
  * 整份验收看起来全是红叉。
  *
  * 用一个临时用户，最后随 rollback 一起消失。
@@ -52,33 +52,5 @@ where user_id = '00000000-0000-0000-0000-000000000000' and word_key = '__verify_
 rollback;
 
 \echo ''
-\echo '=== 6. kind 计算列（应当是 generated，且短句行标 sentence）==='
-select column_name, is_generated, generation_expression
-from information_schema.columns
-where table_schema = 'public' and table_name = 'mastery' and column_name = 'kind';
-
-\echo ''
-\echo '=== 7. kind 推导是否正确（种两行实测，rollback）==='
-begin;
--- 同样要先有 user，理由见第 5 步
-insert into auth.users (id) values ('00000000-0000-0000-0000-000000000000')
-on conflict (id) do nothing;
-insert into public.mastery (user_id, word_key, mastered) values
-  ('00000000-0000-0000-0000-000000000000', 'A1|about', true),
-  ('00000000-0000-0000-0000-000000000000', 'SENT|eslfast-1|Hello.', true),
-  ('00000000-0000-0000-0000-000000000000', 'A1|arm|n.', true)   -- 旧格式：仍是 word
-on conflict (user_id, word_key) do nothing;
-select word_key, kind,
-       case
-         when word_key like 'SENT|%' and kind <> 'sentence' then '!!! 短句被标成 word !!!'
-         when word_key not like 'SENT|%' and kind <> 'word' then '!!! 词表被标成 sentence !!!'
-         else 'ok'
-       end as verdict
-from public.mastery
-where user_id = '00000000-0000-0000-0000-000000000000' and word_key in ('A1|about','SENT|eslfast-1|Hello.','A1|arm|n.')
-order by word_key;
-rollback;
-
-\echo ''
-\echo '=== 8. 当前数据量（按 kind 分组）==='
-select kind, count(*) as rows from public.mastery group by kind order by kind;
+\echo '=== 6. 当前数据量 ==='
+select count(*) as rows from public.mastery;

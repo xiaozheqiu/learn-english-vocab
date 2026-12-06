@@ -373,18 +373,13 @@ npm run dev
 `SENT\|eslfast-1` —— 词表里没有这个键，界面上看不见，而真正的句子进度一到
 云端（或本地迁移）就全丢，且不报任何错。
 
-现在两边都堵上了，而且是**结构性的**：
+现在从客户端根治：`src/lib/masteryKey.ts` 的 `keyKind()` 是**唯一**的类型判断
+入口。所有需要区分「词表键 / 短句键」的代码都调它，不再各自写
+`split("|").length >= 3` 或 `startsWith("SENT|")` —— 散落各处的形状判断正是
+这个 bug 反复复发的原因。
 
-- **数据库**：`kind` 是计算列（`generated always as ... stored`），由 `word_key`
-  自动推导，客户端既不能写错也不会读错；另有 `(user_id, kind)` 索引供按类统计/
-  清理。老项目重跑 `schema.sql` 会自动补列（`create table if not exists` 不会加列，
-  所以单独写了一条幂等的 `alter table`）。
-- **客户端**：`src/lib/masteryKey.ts` 的 `keyKind()` 是**唯一**的类型判断入口。
-  所有需要区分「词表键 / 短句键」的代码都调它，不再各自写
-  `split("|").length >= 3` 或 `startsWith("SENT|")` —— 散落各处的形状判断正是
-  这个 bug 反复复发的原因。
-
-`supabase/verify.sql` 会实测计算列的推导结果（种三行、看 kind、rollback）。
+表结构不需要改：两套 key 在空间上本来就不相交（短句一律以 `SENT|` 开头，
+词表的都不是），`(user_id, word_key)` 主键足以容纳它们。
 
 **没有「手动同步」按钮。** 同步全自动：点词即推、打开/刷新/切回标签页即拉取合并。
 一个需要人催的同步按钮，等于把「设计时没想清楚什么时候该同步」这件事摆在界面上。
