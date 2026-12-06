@@ -15,7 +15,9 @@ function w(level: Word["level"], word: string): Word {
     key: `${level}|${word}`,
     level,
     word,
+    pos: "n.",
     familySize: 0,
+    gloss: `${word}的释义`,
   };
 }
 

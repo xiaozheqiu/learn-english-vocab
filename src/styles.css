@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./styles/mobile.css";
+@import "./styles/desktop.css";
 
 /*
  * 设计 token 与主题（Tailwind 4：CSS-first 配置）
@@ -58,19 +60,24 @@
 
   --ease-panel: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* ── 动效时长与缓动（统一入口，别在组件里散写 ms）─────────────
-   *
-   * 设计文档 §1.4 定过「不做进场动画、不给每个卡片加过渡」，
-   * 这条约束仍然有效 —— 下面的 token 只服务于「操作反馈」，
-   * 不用于页面进入、列表渲染、hover 装饰。
-   */
-  --dur-fast: 120ms; /* 按钮按下、勾选 */
-  --dur-base: 180ms; /* 勾选确认、左栏状态切换 */
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); /* 快速起步、缓慢收尾 */
+  /* ── 动效时长与缓动（统一入口，别在组件里散写 ms）───────────── */
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* ── 设计 token（§1.2）──────────────────────────────────────────── */
+/* ── 设计 token ───────────────────────────────────────────────── */
 :root {
+  /*
+   * 两个壳各有一套密度，**不互相继承**：
+   *
+   *   移动：--space 8px，--gutter 12px，触控目标 44px
+   *   桌面：--space 8px，--gutter 20px，行高 40px（鼠标精度下不需要 44px）
+   *
+   * 以前是一套值 + 一条 `@media (width >= 56rem)` 覆写，桌面端那些
+   * 「侧栏卡片化 / 大标题 / 44px 行」就是这么被放大出来的。现在壳在 JS 里
+   * 二选一，样式在各自的文件里定义，没有任何一条规则跨壳生效。
+   */
   --layout-space: calc(var(--spacing) * 2);
   --layout-gutter: calc(var(--layout-space) * 1.5);
   --touch-target: 2.75rem;
@@ -129,7 +136,7 @@
     font: inherit;
     color: inherit;
   }
-  /* 所有数字等宽，页码/间隔/计数不抖（§1.3） */
+  /* 所有数字等宽，页码/间隔/计数不抖 */
   .tnum,
   input[type="number"],
   table {
@@ -144,6 +151,12 @@
   }
 }
 
+/*
+ * 共享原子件：只放「语义相同、外观也相同」的东西。
+ *
+ * 词头字号、行高密度、行内边距这些**故意不在这里** —— 它们是两个壳
+ * 最不该共享的部分，各自在 mobile.css / desktop.css 里定义。
+ */
 @layer components {
   .word-serif {
     font-family:
@@ -154,236 +167,181 @@
   .prose-measure {
     max-width: 72ch;
   }
-  .word-list {
-    --list-inset: var(--layout-gutter);
 
-    display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
-    height: 100%;
-  }
-  .word-list-content {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    width: 100%;
-    max-width: var(--container-5xl);
-    min-height: 0;
-    margin-inline: auto;
-  }
-  .word-list-sidebar {
-    display: grid;
-    align-content: start;
-    gap: var(--layout-space);
-    min-width: 0;
-    padding: var(--layout-space) var(--layout-gutter);
-  }
-  .word-list-control-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) fit-content(43%);
-    gap: var(--layout-space);
-  }
-  .word-search {
-    font-size: 1rem;
-  }
-  .word-search::-webkit-search-cancel-button {
-    display: none;
-  }
-  .word-search-key {
-    display: none;
-  }
-  .word-scope {
-    display: grid;
-    grid-template-columns: auto auto minmax(1.25rem, 1fr) auto;
-    align-items: center;
-    gap: var(--layout-space);
-    color: var(--ink-soft);
-    font-size: 0.8125rem;
-  }
-  .word-scope-label,
-  .word-scope-count strong {
+  /* 词头链接：去掉默认下划线，只在 hover / focus 时出现，避免整列发亮 */
+  .headword {
     color: var(--ink);
-    font-weight: 650;
+    text-decoration: none;
   }
-  .word-scope-percent {
-    min-width: 2rem;
-    text-align: end;
-  }
-  .word-list-main {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    border-top: 1px solid var(--line);
-    background: var(--card);
-  }
-  .word-list-scroll {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-  .dictionary-entries {
-    padding-inline: var(--list-inset);
-  }
-  .dictionary-entry {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--touch-target);
-    align-items: start;
-    gap: var(--layout-space);
-    padding-block: calc(var(--layout-space) * 0.75);
-  }
-  .dictionary-entry + .dictionary-entry {
-    border-top: 1px solid color-mix(in srgb, var(--line) 70%, var(--card));
-  }
-  .dictionary-entry-text {
-    align-self: center;
-    min-width: 0;
-    padding-block: 0.125rem;
-    overflow-wrap: anywhere;
-  }
-  .dictionary-headword {
-    color: var(--ink);
-    font-size: clamp(1.375rem, 1.25rem + 0.6vw, 1.75rem);
-    font-weight: 600;
-    line-height: 1.12;
-  }
-  .dictionary-forms {
-    margin-block-start: calc(var(--layout-space) / 2);
-    color: var(--ink-soft);
-    font-size: 0.9375rem;
-    line-height: 1.5;
-  }
-  .dictionary-entry-text a {
-    hyphens: auto;
+  .headword:hover,
+  .headword:focus-visible {
+    color: var(--brand-ink);
+    text-decoration: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 0.17em;
   }
-  .dictionary-entry-text a:is(:hover, :focus-visible) {
+  .gloss {
+    color: var(--ink-soft);
+    font-weight: 400;
+    overflow-wrap: anywhere;
+  }
+  .forms {
+    color: var(--ink-soft);
+  }
+  .forms a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .forms a:hover,
+  .forms a:focus-visible {
     color: var(--brand-ink);
-    text-decoration-line: underline;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.17em;
   }
-  .dictionary-mastery {
+
+  /* 「已掌握」开关：语义与结构共享，尺寸由各壳的根选择器给 */
+  .mastery {
     display: grid;
-    width: var(--touch-target);
-    height: var(--touch-target);
     place-items: center;
-    border-radius: 0.625rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    border-radius: 0.5rem;
     cursor: pointer;
+    color: inherit;
   }
-  .dictionary-check {
+  .mastery-box {
     display: grid;
-    width: 1.25rem;
-    height: 1.25rem;
     place-items: center;
+    width: 1.125rem;
+    height: 1.125rem;
     border: 1px solid var(--ink-mute);
-    border-radius: 0.375rem;
+    border-radius: 0.3125rem;
     color: transparent;
     transition:
       background-color var(--dur-fast),
       border-color var(--dur-fast),
       color var(--dur-fast);
   }
-  .dictionary-mastery:focus-visible .dictionary-check {
+  .mastery:hover .mastery-box {
+    border-color: var(--brand);
+    background: var(--brand-wash);
+    color: var(--brand-ink);
+  }
+  .mastery:focus-visible .mastery-box {
     border-color: var(--brand);
     color: var(--brand-ink);
   }
-  @media (hover: hover) {
-    .dictionary-mastery:hover .dictionary-check {
-      border-color: var(--brand);
-      background: var(--brand-wash);
-      color: var(--brand-ink);
-    }
-  }
-  .dictionary-mastery[aria-pressed="true"] .dictionary-check {
+  .mastery[aria-pressed="true"] .mastery-box {
     border-color: var(--brand-deep);
     background: var(--brand-deep);
     color: var(--card);
   }
-  .word-list-footer {
+
+  /* 分页：结构共享，尺寸与排布由壳决定 */
+  .pager {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: var(--layout-gutter);
-    padding: calc(var(--layout-space) / 2) var(--layout-gutter);
-    padding-bottom: calc(var(--layout-space) / 2 + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--line);
-    background: var(--card);
-  }
-  .word-list-pager {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: calc(var(--layout-space) / 2);
+    gap: 0.25rem;
     font-size: 0.8125rem;
+    color: var(--ink-soft);
   }
-  .word-list-pager input {
+  .pager-step {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border: 0;
+    border-radius: var(--radius-btn);
+    background: none;
+    color: var(--ink-soft);
+    cursor: pointer;
+  }
+  .pager-step:hover:not(:disabled) {
+    background: var(--brand-wash);
+    color: var(--brand-ink);
+  }
+  .pager-step:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .pager-step svg {
+    width: 1rem;
+    height: 1rem;
+  }
+  .pager-input {
+    width: 3rem;
+    height: 2rem;
+    padding-inline: 0.25rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--card);
+    text-align: center;
     appearance: textfield;
   }
-  .word-list-pager input::-webkit-inner-spin-button,
-  .word-list-pager input::-webkit-outer-spin-button {
+  .pager-input::-webkit-inner-spin-button,
+  .pager-input::-webkit-outer-spin-button {
     appearance: none;
+    margin: 0;
   }
-  @media (width >= 56rem) {
-    .word-list {
-      --list-inset: calc(var(--layout-space) * 2);
-    }
-    .word-list-content {
-      grid-template-columns: 15rem minmax(0, 1fr);
-      grid-template-rows: minmax(0, 1fr);
-      gap: calc(var(--layout-space) * 3);
-      padding: calc(var(--layout-space) * 2) var(--layout-gutter) 0;
-    }
-    .word-list-sidebar {
-      gap: var(--layout-gutter);
-      padding: 0;
-    }
-    .word-list-control-row {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .word-search-key {
-      position: absolute;
-      inset-inline-end: var(--layout-gutter);
-      inset-block-start: 50%;
-      display: grid;
-      width: 1.125rem;
-      height: 1.25rem;
-      place-items: center;
-      transform: translateY(-50%);
-      border: 1px solid var(--line);
-      border-radius: 0.25rem;
-      color: var(--ink-mute);
-      font-size: 0.75rem;
-      pointer-events: none;
-    }
-    .word-scope {
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: var(--layout-space) var(--layout-gutter);
-      padding: var(--layout-gutter);
-      border-radius: 0.75rem;
-      background: var(--brand-deep);
-      color: var(--brand-wash);
-    }
-    .word-scope-label {
-      grid-column: 1 / -1;
-      color: var(--card);
-      font-family: var(--font-serif);
-      font-size: 1.875rem;
-      line-height: 1.1;
-    }
-    .word-scope-count strong {
-      color: var(--card);
-    }
-    .word-scope-track {
-      --color-brand: var(--brand-wash);
-      --color-line: color-mix(in srgb, var(--card) 22%, transparent);
+  .pager-input:focus-visible {
+    border-color: var(--brand);
+    outline: none;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 25%, transparent);
+  }
+  .pager-total {
+    color: var(--ink-mute);
+  }
+  .pager-range {
+    margin-inline-start: 0.5rem;
+    color: var(--ink-mute);
+    font-size: 0.75rem;
+  }
 
-      grid-column: 1 / -1;
-      grid-row: 3;
-    }
-    .word-list-main {
-      border: 1px solid var(--line);
-      border-bottom: 0;
-      border-radius: 0.875rem 0.875rem 0 0;
-    }
+  /* 筛选面板里的分组标题与选项按钮：两端语义一致，尺寸各自定义 */
+  .filter-group-title {
+    color: var(--ink);
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+  .filter-note {
+    margin-top: 0.25rem;
+    color: var(--ink-mute);
+    font-size: 0.75rem;
+    line-height: 1.5;
+  }
+  .filter-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-btn);
+    background: var(--card);
+    color: var(--ink);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-fast),
+      border-color var(--dur-fast),
+      color var(--dur-fast);
+  }
+  .filter-chip:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--brand) 40%, var(--line));
+    background: color-mix(in srgb, var(--brand-wash) 60%, var(--card));
+  }
+  .filter-chip[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--brand) 40%, var(--line));
+    background: var(--brand-wash);
+    color: var(--brand-ink);
+    font-weight: 500;
+  }
+  .filter-chip:disabled {
+    border-color: var(--line);
+    background: transparent;
+    color: var(--ink-mute);
+    cursor: default;
+    opacity: 0.45;
   }
 }
 
@@ -391,15 +349,9 @@
   .safe-bottom {
     padding-bottom: env(safe-area-inset-bottom);
   }
-  input[type="search"]::-webkit-search-cancel-button {
-    cursor: pointer;
-  }
-  input[type="number"]::-webkit-inner-spin-button {
-    margin: 0;
-  }
 }
 
-/* ── 动效只有两处（§1.4）───────────────────────────────────────── */
+/* ── 动效：只服务于操作反馈 ───────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -409,4 +361,258 @@
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/*
+ * 页面叠放：同一时刻只有一页可见，但两页都留在 DOM 里。
+ *
+ * 隐藏用 `visibility` 而不是 `display: none` —— 后者会让浏览器把滚动容器的
+ * scrollTop 夹到 0，切回来就得重新找位置。见 components/shared/PageSlot.tsx。
+ */
+.page-stack {
+  position: relative;
+  min-height: 0;
+}
+
+.page-stack > [data-inactive="true"] {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* 筛选按钮上的条数：小一号、浅一档，不抢标签本身的重量 */
+.filter-chip-count {
+  color: var(--ink-mute);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.filter-chip[aria-pressed="true"] .filter-chip-count {
+  color: inherit;
+  opacity: 0.75;
+}
+
+/* ── 筛选维度：chip 网格 与 下拉 两种形态 ────────────────────── */
+.facet {
+  min-width: 0;
+}
+
+.facet-chips {
+  display: grid;
+  grid-template-columns: repeat(var(--facet-columns, 3), minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+/*
+ * 下拉形态。
+ *
+ * 用原生 <select> 而不是自定义 listbox：键盘、屏读器、移动端的系统 picker
+ * 全都直接可用，而这个应用没有任何需要自定义下拉的理由（不做多选、
+ * 不做分组、不需要图标）。外观只覆盖到「看起来和 chip 是一套的」为止。
+ */
+.facet-select {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.facet-select select {
+  width: 100%;
+  min-width: 0;
+  height: 1.875rem;
+  padding: 0 1.75rem 0 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+
+.facet-select select:hover {
+  border-color: color-mix(in srgb, var(--brand) 35%, var(--line));
+  background: color-mix(in srgb, var(--brand-wash) 45%, var(--card));
+}
+
+.facet-select select:focus-visible {
+  border-color: var(--brand);
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 22%, transparent);
+}
+
+/* 选中的值用品牌色强调，和 chip 的 aria-pressed 状态对齐 */
+.facet-select select:not([value=""]) {
+  color: var(--brand-ink);
+  font-weight: 500;
+}
+
+.facet-select-arrow {
+  position: absolute;
+  right: 0.4375rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--ink-mute);
+  pointer-events: none;
+}
+
+/* chip 里的名字过长时截断，不靠折行 —— 折行会让网格高度参差 */
+.filter-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * 自动排布：每个 chip 按**自己的名字宽度**决定占多宽，一行放得下几个就放几个。
+ *
+ * 为什么不用 `grid-template-columns: repeat(auto-fill, minmax(…, 1fr))`：
+ * 试过 `minmax(max(7rem, max-content), 1fr)`，`max-content` 在 `auto-fill`
+ * 里按容器算而不是按项算，结果整排塌成一列（实测 291px 单列）。
+ *
+ * flex-wrap 才是这里该用的模型：`flex: 0 1 auto` + `width: max-content`
+ * 让「饮食」只占两个字宽、一行排六个，「Chapter 1 Greetings and Introductions」
+ * 自己占满一行 —— 同一套规则同时服务这两种极端数据。
+ */
+.facet-chips-auto {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.facet-chips-auto .filter-chip {
+  flex: 0 1 auto;
+  /* 名字比容器还长时才收缩，平时不拉伸 —— 拉伸会让短名字占掉整行 */
+  min-width: 0;
+  max-width: 100%;
+  width: max-content;
+  justify-content: flex-start;
+}
+
+.facet-chips-auto .filter-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 下拉（Radix Select）：展开的列表也属于这套设计 ─────────────── */
+.facet-select-trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+  height: 1.875rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.facet-select-trigger:hover {
+  border-color: color-mix(in srgb, var(--brand) 35%, var(--line));
+  background: color-mix(in srgb, var(--brand-wash) 45%, var(--card));
+}
+
+.facet-select-trigger:focus-visible {
+  border-color: var(--brand);
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 22%, transparent);
+}
+
+.facet-select-trigger[data-state="open"] {
+  border-color: var(--brand);
+}
+
+/* 值过长时省略，不撑破侧栏/抽屉 */
+.facet-select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.facet-select-trigger .facet-select-arrow {
+  flex-shrink: 0;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--ink-mute);
+}
+
+/*
+ * 展开的列表。
+ *
+ * 两层 Portal：Content 负责定位与进出场，Viewport 负责滚动。
+ * 高度用 Radix 量出来的可用空间，不写死 —— 手机上键盘弹起、抽屉贴着底边时，
+ * 写死的 max-height 会把列表顶出屏幕外。
+ */
+.facet-select-content {
+  z-index: 60;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+  background: var(--card);
+  box-shadow: var(--shadow-float);
+  max-height: var(--radix-select-content-available-height, 16rem);
+}
+
+.facet-select-viewport {
+  padding: 0.25rem;
+  max-height: inherit;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.facet-select-item {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2rem;
+  padding: 0.25rem 0.625rem 0.25rem 0.25rem;
+  border-radius: 0.375rem;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+}
+
+/* 键盘高亮与鼠标悬停同一套视觉：Radix 用 data-highlighted 表达 */
+.facet-select-item[data-highlighted] {
+  background: var(--brand-wash);
+  color: var(--brand-ink);
+}
+
+.facet-select-item[data-state="checked"] {
+  font-weight: 500;
+}
+
+.facet-select-item[data-disabled] {
+  color: var(--ink-mute);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.facet-select-item-check {
+  display: grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--brand-ink);
+}
+
+.facet-select-item-check svg {
+  width: 0.875rem;
+  height: 0.875rem;
 }
