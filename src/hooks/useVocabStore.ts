@@ -45,17 +45,6 @@ import {
   type Word,
 } from "@/lib/types";
 
-/** 空闲时执行；没有 requestIdleCallback（Safari 早期）就退回短延时 */
-function onIdle(callback: () => void): void {
-  if ("requestIdleCallback" in window) {
-    (window as unknown as { requestIdleCallback(cb: () => void): void }).requestIdleCallback(
-      callback,
-    );
-    return;
-  }
-  setTimeout(callback, 300);
-}
-
 export interface VocabStore {
   ready: boolean;
   words: Word[];
@@ -505,17 +494,30 @@ export function useVocabStore(): VocabStore {
           prefs.defaultLevel === "ALL" ? "A1" : (prefs.defaultLevel as Bucket);
         const first = await loadLevel(firstLevel);
         if (!alive) return;
-        setWords((current) => (sameWords(current, first) ? current : first));
+        /*
+         * 用 merge 而不是 replace。
+         *
+         * 这里和词表页的 ensureLevels 是两条并发路径：用户上次停在 A2 时，
+         * 词表一挂载就会去拉 A2，而这两个 await 谁先回来不确定。原来这里是
+         * `setWords(() => first)` —— 只要 A2 先到、这条后到，A2 就被整块覆盖掉，
+         * 而 ensureLevels 的依赖（view.level）没变、不会重跑，页面就永久停在
+         * 「正在加载 A2…」。合并两边都不会丢，顺序也不影响筛选。
+         */
+        setWords((current) => mergeWords(current, first));
         setLoadingWords(false);
 
-        onIdle(() => {
-          if (!alive) return;
-          void loadAll()
-            .then((all) => {
-              if (alive) setWords((current) => (sameWords(current, all) ? current : all));
-            })
-            .catch(() => undefined);
-        });
+        /*
+         * 其余 4 个等级**等词表页真的要用时**再补，不在启动时空闲预热。
+         *
+         * 早先是启动后立刻 onIdle(loadAll) —— 在词表页看不出问题（那里本来就要
+         * 全部等级）。但短句页只读「已掌握」的 key，一条 words 都不读，却照样
+         * 为这 168KB 付带宽：实测 4x CPU + Fast 3G 下，A1–C1 五个分片的下载
+         * 占掉了 1234–1780ms 这段窗口，短句自己的 330KB 分片只能排在后面，
+         * 首行从 146ms（本地）变成 3038ms。
+         *
+         * 现在由词表页通过 ensureLevels 触发（它挂载就会调）。短句页永不触发，
+         * 于是首屏带宽全给短句数据。
+         */
       } catch (error) {
         if (alive) setLoadError(`词表加载失败：${String(error)}`);
         if (alive) setLoadingWords(false);
