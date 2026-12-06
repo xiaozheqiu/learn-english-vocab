@@ -97,8 +97,52 @@ export default defineConfig(({ command, isPreview }) => {
           ],
         },
         workbox: {
-          // 全部产物都进预缓存（含 5 个等级的数据分包），装一次之后离线可用
+          /*
+           * 全部产物都进预缓存（含 5 个等级的词表分包），装一次之后离线可用。
+           *
+           * **短句分片排除在外。** 它们 15 片、4.5MB（gzip 后约 1MB），
+           * 全塞进预缓存会把「装一次」的成本从 2.4MB 抬到 5.8MB —— 而用户
+           * 一次只看一两个来源组（「今天练点餐」），没有必要为了一个可能
+           * 永远不点开的组先付这份流量。
+           *
+           * 代价要说清楚：**短句页第一次打开、或切到没看过的组时需要联网**。
+           * 看过的组由下面的 runtimeCaching 缓存住，之后离线可用。
+           * 词表那条路完全不受影响 —— 它仍然是「装一次全离线」。
+           */
           globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,json}"],
+          /*
+           * 必须按**产物文件名**排除，不能按源码路径：分片进了 dist/assets/
+           * 之后叫 `conv-1-Vg4XlkdC.js`，`**\/sentences/*.js` 一条都匹配不到
+           * （实测预缓存仍是 49 项 5.8MB）。glob 里写组分名前缀才拦得住。
+           */
+          globIgnores: [
+            "**/assets/eslfast-*.js",
+            "**/assets/conv-*.js",
+            "**/assets/reading-*.js",
+            "**/assets/oxford-*.js",
+            "**/assets/talk-*.js",
+            "**/assets/e900-*.js",
+            "**/assets/collins-*.js",
+            "**/assets/pmp-*.js",
+            "**/assets/vui-*.js",
+          ],
+          /*
+           * 短句分片的运行时缓存：StaleWhileRevalidate。
+           *
+           * 选它而不是 CacheFirst：分片文件名带内容哈希，内容变了文件名就变了，
+           * 所以不存在「拿到旧内容」的问题；SWR 让命中缓存时立刻返回、
+           * 同时在后台更新，切组时不会因为一次网络往返卡住。
+           */
+          runtimeCaching: [
+            {
+              urlPattern: /\/assets\/(eslfast|conv|reading|oxford|talk|e900|collins|pmp|vui)-[^/]*\.js$/,
+              handler: "StaleWhileRevalidate",
+              options: {
+                cacheName: "sentence-chunks",
+                expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              },
+            },
+          ],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           navigateFallback: "index.html",
           cleanupOutdatedCaches: true,
