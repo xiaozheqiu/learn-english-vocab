@@ -44,6 +44,9 @@ export function buildKeys(level: Bucket, rows: readonly RawRow[]): Word[] {
       level: isPhrase(word) ? PHRASE_LEVEL : level,
       word,
       familySize: Number(r[1]) || 0,
+      gloss: String(r[2] ?? "").trim(),
+      // 词性只用于显示，缺列时给空串 —— 行里那格随之不渲染
+      pos: String(r[3] ?? "").trim(),
     };
   });
 }
