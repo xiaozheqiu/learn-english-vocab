@@ -65,7 +65,7 @@ try {
       (await page.locator("li[data-key]").first().getAttribute("data-key"))?.startsWith("A2|"),
     { label: "A2 applied" },
   );
-  const pageJump = page.locator("#page-jump");
+  const pageJump = page.locator("#word-page-jump");
   // 页码输入是草稿式：输入后要提交（回车或失焦）才生效
   await pageJump.fill("3");
   await pageJump.press("Enter");
@@ -119,7 +119,12 @@ try {
       const entries = document.querySelector('[data-testid="word-entries"]');
       const scroller = entries?.parentElement;
       const header = document.querySelector("header");
-      const filterBar = document.querySelector('[aria-label="词表筛选"]');
+      /*
+       * 移动壳的工具行（搜索 + 筛选按钮）在 `.mobile-tools` 里，
+       * 早先是 `section[aria-label="词表筛选"]`。要守的性质不变：
+       * 滚动时它不该跟着跑。
+       */
+      const filterBar = document.querySelector(".mobile-tools");
       const footer = document.querySelector('footer:has(nav[aria-label="分页"])');
       return {
         scrollTop: scroller ? Math.round(scroller.scrollTop) : -1,
@@ -261,24 +266,42 @@ try {
   report.errors.push(...page.__errors);
   await closePage(page);
 
-  /* ── 桌面宽度：两栏布局不变形，tablist 只有词表 / 词性对照 ── */
+  /* ── 桌面宽度：两栏布局不变形，tablist 三根页签（词表 / 短句 / 词性对照） ── */
   const wide = await newPage(browser, VIEWPORTS.wide);
   await wide.goto(BASE, { waitUntil: "networkidle" });
   await waitRows(wide, 20);
   const tabs = wide.locator('[role="tablist"] [role="tab"]');
-  report.check("desktop.twoTabs", (await tabs.count()) === 2);
+  /*
+   * 三根：词表、短句、词性对照。
+   *
+   * 短句是独立板块（`#/sentences`），与词表平级，不是词表里的一个筛选项 ——
+   * 所以它必须在 tablist 上，而不能藏在「关于」面板里。
+   * 数量钉死到 3：再多一根就是又加了板块，那需要重新想顶栏放不放得下。
+   */
+  report.check("desktop.threeTabs", (await tabs.count()) === 3);
+  const tabTexts = (await tabs.allTextContents()).join("|");
+  report.check("desktop.hasSentenceTab", tabTexts.includes("短句"), tabTexts);
   const searchVisible = await wide.locator("#word-search").isVisible();
   report.check("desktop.searchAlwaysVisible", searchVisible);
+  /*
+   * 桌面底部分页贴着右栏底边、横跨整个内容列。
+   *
+   * 早先这条断言是「铺满整个视口宽度」—— 那是移动壳把底栏当页面级元素时的性质。
+   * 桌面上左侧常驻一列工具，底栏只属于内容列，铺满视口反而会横穿侧栏。
+   * 所以改断言两条：**贴视口底边**，以及**右边缘与视口对齐、左边缘正好在侧栏之后**。
+   */
   const footer = await wide.locator('footer:has(nav[aria-label="分页"])').boundingBox();
+  const sidebar = await wide.locator('aside[aria-label="词表工具"]').boundingBox();
   const viewport = wide.viewportSize();
   report.check(
-    "desktop.pagerUsesFullWidthFooter",
+    "desktop.pagerPinnedToContentColumn",
     footer !== null &&
+      sidebar !== null &&
       viewport !== null &&
-      Math.abs(footer.x) <= 1 &&
-      Math.abs(footer.width - viewport.width) <= 1 &&
+      Math.abs(footer.x - (sidebar.x + sidebar.width)) <= 1 &&
+      Math.abs(footer.x + footer.width - viewport.width) <= 1 &&
       Math.abs(footer.y + footer.height - viewport.height) <= 1,
-    JSON.stringify({ footer, viewport }),
+    JSON.stringify({ footer, sidebar, viewport }),
   );
   report.check(
     "desktop.guideTabInTopbar",
@@ -345,9 +368,16 @@ try {
   const afterPage = await newPageIn(ctx);
   await afterPage.goto(BASE, { waitUntil: "domcontentloaded" });
   await waitMainShell(afterPage);
+  /*
+   * 等「词表已经算完进度」的信号。
+   *
+   * 早先等的是页面里那条独立进度行（`scope-progress`），它现在挪到了
+   * tab 标签上（`tab-progress`）。要守的性质没变：数据库版本读到之后，
+   * 页面能自己把板块的数字算出来。
+   */
   await until(
     afterPage,
-    async () => (await afterPage.locator('[data-testid="scope-progress"]').count()) > 0,
+    async () => (await afterPage.locator('[data-testid="tab-progress"]').count()) > 0,
     { label: "progress present" },
   );
   const version = await afterPage.evaluate(async () => {

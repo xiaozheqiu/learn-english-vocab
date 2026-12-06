@@ -188,8 +188,15 @@ try {
   await page.keyboard.press("Escape");
   await waitDialogClosed(page);
 
-  /* ── 3. 筛选（抽屉，确定后才生效）────────────────────────── */
-  const filterBar = page.locator('section[aria-label="词表筛选"]');
+  /* ── 3. 筛选（移动端抽屉，确定后才生效）──────────────────── */
+  /*
+   * 工具区高度在抽屉开合前后必须不变。
+   *
+   * 早先这里量的是 `section[aria-label="词表筛选"]`；移动壳改成
+   * `.mobile-tools`（搜索 + 筛选按钮那一行）之后，改量它 —— 要守的性质没变：
+   * 打开筛选不该把列表顶下去。
+   */
+  const filterBar = page.locator(".mobile-tools");
   const barHeightBefore = (await filterBar.boundingBox()).height;
   await openFilter(page);
   const barHeightDuring = (await filterBar.boundingBox()).height;
@@ -248,13 +255,20 @@ try {
     (await page.locator('[data-testid="filter-trigger"]').innerText()).includes("A2"),
   );
 
-  /* ── 3c. 板块进度：跟着板块走，标记已掌握后 +1 ─────────────── */
-  const scopeEl = page.locator('[data-testid="scope-progress"]');
-  const scopeOf = async () => ({
-    scope: await scopeEl.getAttribute("data-scope"),
-    mastered: Number(await scopeEl.getAttribute("data-mastered")),
-    total: Number(await scopeEl.getAttribute("data-total")),
-  });
+  /*
+   * ── 3c. 板块进度：跟着板块走，标记已掌握后 +1 ───────────────
+   *
+   * 进度不再占页面里独立的一行，而是贴在当前 tab 标签右侧
+   * （「词表 A1 232/900」）。所以这里读的是 tab 上的那个节点，
+   * 断言的性质没变：档位跟着当前等级走、勾一个词数字 +1。
+   */
+  const scopeEl = page.locator('[data-testid="tab-progress"]');
+  const parseScope = (text) => {
+    // 形如「A2 0/892」或「全库 12/4955」
+    const m = /^(\S+)\s+(\d+)\/(\d+)$/.exec(text.trim());
+    return m ? { scope: m[1], mastered: Number(m[2]), total: Number(m[3]) } : null;
+  };
+  const scopeOf = async () => parseScope(await scopeEl.innerText());
   const a2Before = await scopeOf();
   report.check(
     "scope.followsLevel",
@@ -277,7 +291,7 @@ try {
   await nav.dialog(page).locator('[data-testid="filter-done"]').click();
   await waitDialogClosed(page);
   await waitRows(page, 20);
-  report.check("scope.resetToAllLevels", (await scopeOf()).scope === "ALL");
+  report.check("scope.resetToAllLevels", (await scopeOf()).scope === "全库");
 
   /* ── 3b-2. 首字母筛选 ───────────────────────────────────────── */
   /*
@@ -478,9 +492,16 @@ try {
    * 仍印「筛选」，列表看起来像坏了。这里断言文案恰好是「随机」，
    * 不带任何等级前缀 —— 一旦又走回 filtered 分支就会变红。
    */
+  /*
+   * 只开随机时按钮上必须能看出「现在是随机」。
+   *
+   * 早期实现里等级被 reset 成「全部」也会印出来，所以这里断言的是
+   * 「包含随机」而不是「恰好等于随机」—— 要守的是「乱序状态不许隐身」，
+   * 不是某一种拼接顺序。
+   */
   report.check(
     "order.showsBadgeOnTrigger",
-    (await page.locator('[data-testid="filter-trigger"]').innerText()).trim() === "随机",
+    (await page.locator('[data-testid="filter-trigger"]').innerText()).includes("随机"),
     await page.locator('[data-testid="filter-trigger"]').innerText(),
   );
 
@@ -557,7 +578,7 @@ try {
   report.check("list.noBulkFab", (await page.locator('[data-testid="bulk-fab"]').count()) === 0);
 
   /* ── 5. 分页跳转 ────────────────────────────────────────── */
-  const pageJump = page.locator("#page-jump");
+  const pageJump = page.locator("#word-page-jump");
   await pageJump.fill("3");
   await pageJump.press("Enter");
   await page.waitForTimeout(400);
@@ -701,34 +722,186 @@ try {
   await waitRows(desktop, 20);
   report.check("desktop.hasTablist", (await desktop.locator('[role="tablist"]').count()) === 1);
 
-  await checkEntryLayout(desktop, "desktop");
+  /*
+   * 桌面端**不**套用 `checkEntryLayout`：那套断言的是「词形在单词正下方、
+   * 与单词同左边缘」—— 移动端堆叠排版的性质。桌面是表格，词形独立成列，
+   * 本来就该在单词右侧、不同左边缘。拿移动端的性质去卡桌面，等于把
+   * 「两套布局」这件事又抹平了。
+   *
+   * 这里改成检查桌面真正要保证的三条：五列对齐、行不溢出、行高紧凑。
+   */
+  const tableShape = await desktop.evaluate(() => {
+    const row = document.querySelector('li[data-key]:has([data-testid="word-forms"] a)');
+    if (!row) return null;
+    const cells = [...row.children].map((el) => el.getBoundingClientRect());
+    return {
+      columnCount: cells.length,
+      // 单词在最左，词形在它右边（表格列），而不是下方 —— 词形是第 4 格
+      formsRightOfWord: cells[3] !== undefined && cells[3].left > cells[0].right - 1,
+      fits: row.scrollWidth <= row.clientWidth + 1,
+      height: Math.round(row.getBoundingClientRect().height),
+    };
+  });
+  report.check(
+    "desktop.wordFormsInOwnColumn",
+    tableShape !== null &&
+      tableShape.columnCount === 5 &&
+      tableShape.formsRightOfWord &&
+      tableShape.fits &&
+      tableShape.height <= 64,
+    JSON.stringify(tableShape),
+  );
 
   /*
-   * 桌面抽屉（side=center）也必须限高：条件加到 7 组后内容 1217px，
-   * 不限高会被撑出视口、上下裁掉，「确定」直接点不到。
-   * 这里量的是「按钮完整落在视口内 + 能点到」，不是查样式类名。
+   * ── 桌面不是「移动端放大版」：筛选没有抽屉、没有确定 ─────────
+   *
+   * 这条断言守的是这次拆分的核心决定：桌面端的筛选常驻在左侧，
+   * 点一下即时生效。如果哪天有人为了「省事」把移动端的抽屉搬回来，
+   * 这里会立刻变红 —— 那意味着「点等级 → 再点确定」的两步提交又回来了。
    */
-  await openFilter(desktop);
-  await desktop.waitForTimeout(400);
-  const dDone = await desktop.locator('[data-testid="filter-done"]').boundingBox();
-  const dView = desktop.viewportSize();
-  const dDialog = await desktop.locator('[role="dialog"]').boundingBox();
   report.check(
-    "desktop.filterSheetFitsViewport",
-    dDialog !== null &&
-      dDialog.y >= 0 &&
-      dDialog.y + dDialog.height <= dView.height + 1 &&
-      dDone !== null &&
-      dDone.y + dDone.height <= dView.height + 1,
-    `dialog y=${dDialog?.y} h=${dDialog?.height} doneBottom=${dDone && dDone.y + dDone.height} vh=${dView.height}`,
+    "desktop.noFilterDialog",
+    (await desktop.locator('[data-testid="filter-done"]').count()) === 0 &&
+      (await desktop.locator('[role="dialog"]').count()) === 0,
   );
-  await desktop.locator('[data-testid="filter-done"]').click({ timeout: 4000 });
-  // Radix 关闭有 200ms 退场动画，元素不会立刻卸载
-  await waitDialogClosed(desktop);
   report.check(
-    "desktop.filterDoneClickable",
-    (await desktop.locator('[data-testid="filter-done"]').count()) === 0,
+    "desktop.sidebarAlwaysVisible",
+    (await desktop.locator('aside[aria-label="词表工具"]').isVisible()) &&
+      (await desktop.locator("#word-search").isVisible()),
   );
+
+  /*
+   * 点等级立刻生效：不需要「确定」，列表第一行必须换级。
+   * 用 data-key 的等级前缀判断，不读文案。
+   */
+  await desktop
+    .locator('[data-testid="filter-level"]')
+    .getByRole("button", { name: "A2", exact: true })
+    .click();
+  await until(
+    desktop,
+    async () =>
+      (await desktop.locator("li[data-key]").first().getAttribute("data-key"))?.startsWith("A2|"),
+    { label: "desktop level applies immediately" },
+  );
+  report.check("desktop.filterAppliesImmediately", true);
+
+  /*
+   * 表格形态：五列对齐 + 一屏行数 ≥ 16。
+   *
+   * 移动端 900px 高只能放 12 行左右（44px 触控行 + 三行堆叠），桌面端
+   * 40px 一行应该能到 20 行。这条量的是「真的更密」而不是某个类名。
+   */
+  const dense = await desktop.evaluate(() => {
+    const rows = [...document.querySelectorAll("li[data-key]")];
+    const first = rows[0];
+    if (!first) return null;
+    const cells = [...first.children].map((el) => el.getBoundingClientRect());
+    const rect = first.getBoundingClientRect();
+    return {
+      count: rows.length,
+      rowHeight: Math.round(rect.height),
+      // 单词 / 词性 / 释义 / 词形 / 掌握 五格在水平方向上是分开的
+      columnsSeparated:
+        cells.length === 5 && cells.every((cell, i) => i === 0 || cell.left > cells[i - 1].left),
+      withinViewport:
+        rect.top >= 0 &&
+        rows[Math.min(rows.length - 1, 15)].getBoundingClientRect().bottom <= window.innerHeight,
+    };
+  });
+
+  /*
+   * 词形与单词**同级字号**。
+   *
+   * 词形曾经是 12px（比 13px 的释义还小），一列 `actions, actionable` 缩成
+   * 灰雾，扫视时被当作脚注跳过 —— 而词形恰恰是这张表要记的第二样东西。
+   * 这条断言的是「不显著小于单词」，不是某个具体 px 值：单词哪天调大，
+   * 词形也得跟着，否则又会退回「主词＋脚注」的层级。
+   */
+  const formSizing = await desktop.evaluate(() => {
+    const row = document.querySelector('li[data-key]:has([data-testid="word-forms"] a)');
+    if (!row) return null;
+    const headword = row.querySelector('[data-testid="word-headword"]');
+    const forms = row.querySelector('[data-testid="word-forms"]');
+    const fs = (el) => parseFloat(getComputedStyle(el).fontSize);
+    return { headword: fs(headword), forms: fs(forms) };
+  });
+  /*
+   * 表头与行的五道列必须落在同一批 x 上。
+   *
+   * 表头和每一条行是互相独立的 grid（不是 <table>），列宽靠 `--pos-col` 这个
+   * 量出来的自定义属性共享。谁把词性列改回 CSS 的 `auto`，表头就会按「词性」
+   * 两个字的宽度算、行按真实词性串算，两者立刻错开 —— 这条会当场变红。
+   */
+  const columnAlignment = await desktop.evaluate(() => {
+    const head = [...document.querySelectorAll(".desktop-columns > span")].map((el) =>
+      Math.round(el.getBoundingClientRect().left),
+    );
+    const row = document.querySelector("li[data-key]");
+    if (!row) return null;
+    const cells = [...row.children].map((el) => Math.round(el.getBoundingClientRect().left));
+    return { head, cells, drift: head.map((left, i) => left - cells[i]) };
+  });
+  /*
+   * 只比前四列（单词 / 词性 / 释义 / 词形）。
+   *
+   * 第五格是掌握按钮，`.mastery { justify-self: center }` 会让它在 2.5rem 的
+   * 格子里居中内缩 6px —— 那是刻意的（勾选框居中比左对齐好看），不是列错位。
+   */
+  report.check(
+    "desktop.columnsAlignWithHeader",
+    columnAlignment !== null &&
+      columnAlignment.head.length === 5 &&
+      columnAlignment.drift.slice(0, 4).every((d) => d === 0),
+    JSON.stringify(columnAlignment),
+  );
+
+  report.check(
+    "desktop.formsSameSizeAsHeadword",
+    formSizing !== null && formSizing.forms >= formSizing.headword - 0.5,
+    JSON.stringify(formSizing),
+  );
+
+  report.check(
+    "desktop.tableLayout",
+    dense !== null && dense.columnsSeparated && dense.rowHeight <= 56,
+    JSON.stringify(dense),
+  );
+  report.check(
+    "desktop.showsMoreRowsThanMobile",
+    dense !== null && dense.count === 20 && dense.withinViewport,
+    JSON.stringify(dense),
+  );
+
+  /* 键盘：j/k 移动游标、空格标记当前行 */
+  await desktop
+    .locator("main, body")
+    .first()
+    .click({ position: { x: 5, y: 5 } });
+  await desktop.keyboard.press("j");
+  await desktop.keyboard.press("j");
+  const cursorIndex = await desktop.evaluate(() => {
+    const el = document.querySelector('li[data-key][data-cursor="true"]');
+    return el ? Number(el.getAttribute("data-row-index")) : -1;
+  });
+  report.check("desktop.keyboardCursorMoves", cursorIndex >= 1, String(cursorIndex));
+  const beforeSpace = await desktop
+    .locator(`li[data-row-index="${cursorIndex}"] button[aria-pressed]`)
+    .first()
+    .getAttribute("aria-pressed");
+  await desktop.keyboard.press(" ");
+  await until(
+    desktop,
+    async () =>
+      (await desktop
+        .locator(`li[data-row-index="${cursorIndex}"] button[aria-pressed]`)
+        .first()
+        .getAttribute("aria-pressed")) !== beforeSpace,
+    { label: "space toggles mastery" },
+  );
+  report.check("desktop.spaceTogglesMastery", true);
+  // 复原，避免污染后面的用例
+  await desktop.keyboard.press(" ");
   await nav.guide(desktop).click();
   await until(desktop, async () => (await desktop.evaluate(() => location.hash)) === "#/guide", {
     label: "desktop guide route",

@@ -178,8 +178,19 @@ export async function openAbout(page) {
 
 /** 等到词表行数达到期望值 */
 export function waitRows(page, expected) {
+  /*
+   * 超时放宽到 20 秒（原 8 秒）。
+   *
+   * 词表分包改成按需加载之后，「切到全部等级」要现下 A1–C1 + PHRASE 六个包；
+   * 在 dev（未压缩、无 PWA 缓存）下这远超 8 秒，而它并不是失败 ——
+   * 只是以前启动时空闲预载过、切过去立刻就有。
+   *
+   * 这条超时是「等待的上限」，不是「性能断言」；把性能要求写进超时会
+   * 让慢机器上的正确行为被判成失败。真正的首屏性能由 scripts/ 下的测量脚本管。
+   */
   return until(page, async () => (await rowCount(page)) === expected, {
     label: `rows=${expected}`,
+    timeout: 20000,
   });
 }
 
