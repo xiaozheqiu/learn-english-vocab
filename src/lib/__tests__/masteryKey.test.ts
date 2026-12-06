@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { normalizeRemoteKeys, type RemoteRow } from "../cloud";
-import { buildBucketMapFromWords, migrateKey, migrateKeys, remapWithBuckets } from "../masteryKey";
+import {
+  buildBucketMap,
+  buildBucketMapFromWords,
+  migrateKey,
+  migrateKeys,
+  remapWithBuckets,
+} from "../masteryKey";
 
 /**
  * 主键迁移是「升级不丢进度」的唯一保障，所以这里锁死换算规则。
@@ -74,6 +80,47 @@ describe("旧主键换算", () => {
 
   it("认不出来的 key 也不吞掉", () => {
     expect(migrateKey("garbage")).toBe("garbage");
+  });
+
+  /*
+   * 短句主键必须原样返回。
+   *
+   * `SENT|<分片>|<英文>` **恰好也是 3 段**，与旧词表主键的判据撞车。不拦这一下
+   * 会被当成「等级=SENT、单词=分片」，换算成 `SENT|eslfast-1` —— 同一片的
+   * 所有句子塌成一条。
+   *
+   * 这条尤其重要，因为 `migrateMasteryKeys` 会遍历**整张** mastery 表
+   * （词表与短句共用），漏一处就是一批进度静默丢失。
+   */
+  it("短句主键原样返回，不被当成旧词表主键", () => {
+    expect(migrateKey("SENT|eslfast-1|Hello.")).toBe("SENT|eslfast-1|Hello.");
+    // 英文里带竖线时是 4 段，同样不能动
+    expect(migrateKey("SENT|conv-1|A | B")).toBe("SENT|conv-1|A | B");
+  });
+
+  /*
+   * `migrateKeys` 有一条 `buckets` 命中就绕过 migrateKey 的分支 ——
+   * 两条路都得堵，只堵一条等于没堵。
+   */
+  it("批量换算走 buckets 分支时也不改写短句", () => {
+    const out = migrateKeys(["SENT|about|Hello.", "A1|about|v."]);
+    expect(out).toContain("SENT|about|Hello.");
+    expect(out).toContain("A1|about");
+    expect(out).toHaveLength(2);
+  });
+
+  it("建筑对照表时不把短句的分片名当成单词", () => {
+    const map = buildBucketMap(["SENT|eslfast-1|Hello.", "A1|arm|n."]);
+    expect([...map.keys()]).toEqual(["arm"]);
+  });
+
+  it("批量换算不会把同片的多句并为一条", () => {
+    const out = migrateKeys(["SENT|eslfast-1|Hello.", "SENT|eslfast-1|Hi.", "SENT|conv-1|Where?"]);
+    expect(out.sort()).toEqual([
+      "SENT|conv-1|Where?",
+      "SENT|eslfast-1|Hello.",
+      "SENT|eslfast-1|Hi.",
+    ]);
   });
 
   it("批量换算会去重", () => {

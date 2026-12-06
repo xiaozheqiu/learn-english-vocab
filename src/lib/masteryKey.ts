@@ -27,6 +27,14 @@
  */
 import { PHRASE_LEVEL } from "./types";
 
+/**
+ * 短句主键前缀，与 `lib/sentences.ts` 的 `sentenceKey()` 同一口径。
+ *
+ * 在 masteryKey 这一层显式认它，理由见 `migrateKey` 里的注释：短句 key 的
+ * 段数与旧词表主键撞车，任何「按段数判断」的地方都会误伤它。
+ */
+export const SENTENCE_KEY_PREFIX = "SENT|";
+
 /** 抓取时漏进词头的 slug 残留；与 scripts/merge-words.py 的 WORD_FIX 同一份 */
 const WORD_FIX: Record<string, string> = {
   "one number/": "one",
@@ -57,6 +65,18 @@ function isPhrase(word: string): boolean {
  * 该词的最低等级」时成立。跨等级的多行由 `migrateKeys` 先聚组再收敛。
  */
 export function migrateKey(oldKey: string): string {
+  /*
+   * 短句主键原样返回。
+   *
+   * `SENT|<分片>|<英文>` **恰好也是 3 段**，与旧词表主键的判据撞车。不拦这一下，
+   * 它会被当成「等级=SENT、单词=分片」的旧 key，换算成 `SENT|eslfast-1` ——
+   * 同一片的所有句子塌成一条，进度静默丢失。
+   *
+   * 这个判断必须放在 migrateKey 里而不是各调用点：`migrateMasteryKeys` 会遍历
+   * 整张 mastery 表（词表与短句共用），漏一处就是一批数据没了。
+   */
+  if (oldKey.startsWith(SENTENCE_KEY_PREFIX)) return oldKey;
+
   const parts = oldKey.split("|");
   // 旧格式至少 3 段：等级|单词|词性[|序号]。段数不对就当它已经是新格式
   if (parts.length < 3) return oldKey;
@@ -71,6 +91,8 @@ export function migrateKey(oldKey: string): string {
 
 /** 旧 key 拆出来的 (板块, 单词)；不是旧格式则 null */
 function splitOldKey(oldKey: string): { level: string; word: string } | null {
+  // 短句 key 不是旧词表主键，没有 (等级, 单词) 可拆
+  if (oldKey.startsWith(SENTENCE_KEY_PREFIX)) return null;
   const parts = oldKey.split("|");
   if (parts.length < 3) return null;
   const raw = parts[1] ?? "";
@@ -90,9 +112,23 @@ function splitOldKey(oldKey: string): { level: string; word: string } | null {
  */
 export function migrateKeys(oldKeys: Iterable<string>): string[] {
   const keys = [...oldKeys];
+  // 短句 key 不参与「按单词收敛板块」—— buildBucketMap 已经把它们排除了
   const buckets = buildBucketMap(keys);
   const out = new Set<string>();
   for (const key of keys) {
+    /*
+     * 短句直接放行，不进下面的 `buckets` 查表。
+     *
+     * 这个守卫不能省：`buckets.get(word)` 命中时本函数会**绕过 migrateKey**
+     * 直接拼 `` `${bucket}|${word}` ``。短句 key 拆出 `word = 分片名`
+     * （`eslfast-1`），一旦该名字恰好出现在对照表里，整片句子就会被改写成
+     * 一个错误的 key；不命中时才走 migrateKey（那里有同样的守卫）。
+     * 两条路都要堵，不能只堵一条。
+     */
+    if (key.startsWith(SENTENCE_KEY_PREFIX)) {
+      out.add(key);
+      continue;
+    }
     const word = key.split("|")[1] ?? "";
     const bucket = buckets.get(word);
     out.add(bucket === undefined ? migrateKey(key) : `${bucket}|${word}`);
@@ -121,6 +157,7 @@ export function buildBucketMap(oldKeys: Iterable<string>): Map<string, string> {
 
   const best = new Map<string, string>();
   for (const key of oldKeys) {
+    // splitOldKey 对短句 key 返回 null，这里自然跳过；显式写一行是为了让意图可读
     const parsed = splitOldKey(key);
     if (!parsed) continue;
     const { level, word } = parsed;
