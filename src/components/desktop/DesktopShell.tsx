@@ -104,8 +104,8 @@ export function DesktopShell({
 
       <header className="desktop-topbar">
         <div className="desktop-brand">
-          <strong>Oxford 5000</strong>
-          <span>背单词</span>
+          <strong>拾词</strong>
+          <span>中英对照</span>
         </div>
 
         <div className="desktop-nav" role="tablist" aria-label="主导航">

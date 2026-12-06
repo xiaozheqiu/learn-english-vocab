@@ -132,6 +132,10 @@ export function AboutSection({
           <li>等级与 3000/5000 标记取自牛津官方 PDF 词表</li>
           <li>释义取自牛津义项、每词保留前 1–2 义，是辅助不是权威；查完整义项仍点单词跳三方词典</li>
           <li>桌面端词形单列显示，与主词同级字号，每个词形都能单独点开查</li>
+          <li>
+            短句板块 39701 条中英对照，来自 ESL Fast、TalkEnglish、English 900、Collins、 Practice
+            Makes Perfect、English Vocabulary in Use 等公开语料，按主题分片按需载入
+          </li>
           <li>已掌握标记先存在本机浏览器，登录后可同步到其他设备</li>
         </ul>
       </section>

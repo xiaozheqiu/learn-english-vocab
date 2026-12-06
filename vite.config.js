@@ -75,10 +75,10 @@ export default defineConfig(({ command, isPreview }) => {
         devOptions: { enabled: false },
         includeAssets: ["icons/favicon-32.png", "icons/apple-touch-icon.png"],
         manifest: {
-          name: "背单词 · Oxford 5000",
-          short_name: "背单词",
+          name: "拾词",
+          short_name: "拾词",
           description:
-            "Oxford 3000 / 5000 分级词汇表（A1–C1，5323 条），筛选、搜索与已掌握标记，离线可用。",
+            "拾词：Oxford 5000 分级词表（4955 词）与 39701 条中英对照短句，标记已掌握，离线可用。",
           lang: "zh-CN",
           start_url: ".",
           scope: ".",
@@ -135,7 +135,8 @@ export default defineConfig(({ command, isPreview }) => {
            */
           runtimeCaching: [
             {
-              urlPattern: /\/assets\/(eslfast|conv|reading|oxford|talk|e900|collins|pmp|vui)-[^/]*\.js$/,
+              urlPattern:
+                /\/assets\/(eslfast|conv|reading|oxford|talk|e900|collins|pmp|vui)-[^/]*\.js$/,
               handler: "StaleWhileRevalidate",
               options: {
                 cacheName: "sentence-chunks",
