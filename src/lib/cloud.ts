@@ -105,6 +105,23 @@ export function mergeMastery(
  * 旧行本身不清洗：删云端数据要额外权限与确认，而这些行不匹配任何词条、
  * 不会再影响任何界面。留着的成本是几行死数据，删错的成本是用户进度。
  */
+/**
+ * 短句主键的前缀。
+ *
+ * 与 `lib/sentences.ts` 的 `sentenceKey()` 同一口径：`SENT|<分片>|<英文原句>`。
+ *
+ * 这里**必须先于「段数」判断拦下来**。旧主键规则是「至少 3 段就是旧格式」，
+ * 而短句 key 恰好也是 3 段、英文里还可能有 `|` —— 落到下面那套换算里，
+ * 同一片的所有句子会被当成「同一个词的多个词性行」压成一条
+ * `SENT|eslfast-1`：词表里不存在这个 key，界面上看不见，而真正的句子
+ * 进度一到云端就全丢，且不报任何错。
+ */
+const SENTENCE_KEY_PREFIX = "SENT|";
+
+function isSentenceKey(key: string): boolean {
+  return key.startsWith(SENTENCE_KEY_PREFIX);
+}
+
 export function normalizeRemoteKeys(
   remote: ReadonlyMap<string, RemoteRow>,
   buckets?: ReadonlyMap<string, string>,
@@ -118,9 +135,20 @@ export function normalizeRemoteKeys(
    * A1|arm 与 C1|arm 两个 key —— 一个词被拆成两行，而 C1|arm 在词表里不存在。
    * 板块只由单词决定，所以必须收敛。
    */
-  const fallback = buildBucketMap(remote.keys());
+  const fallback = buildBucketMap([...remote.keys()].filter((key) => !isSentenceKey(key)));
   const out = new Map<string, RemoteRow>();
   for (const [key, row] of remote) {
+    /*
+     * 短句 key 原样放行。
+     *
+     * 它已经是最新格式（`SENT|分片|英文`），没有「旧版本」要换算 ——
+     * 短句从加入起就用这个主键。下面那套「砍词性、按单词收敛板块」的规则
+     * 是给词表旧主键用的，套到短句上会把整片句子压成一行。
+     */
+    if (isSentenceKey(key)) {
+      out.set(key, row);
+      continue;
+    }
     const word = key.split("|")[1] ?? "";
     const bucket = buckets?.get(word) ?? fallback.get(word);
     const next = bucket === undefined ? migrateKey(key) : `${bucket}|${word}`;

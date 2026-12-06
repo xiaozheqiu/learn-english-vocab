@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeMastery, sameMastery, type RemoteRow } from "../cloud";
+import { mergeMastery, normalizeRemoteKeys, sameMastery, type RemoteRow } from "../cloud";
 
 /**
  * 合并规则是这套同步里唯一会「静默弄错数据」的地方：
@@ -99,5 +99,64 @@ describe("云端合并", () => {
     // 云端为空 → 本地全部要上传。这正是首次登录时把本机进度搬上云的路径。
     expect(upload).toEqual(["A1|abandon|v.|1"]);
     expect(merged.get("A1|abandon|v.|1")).toBe(100);
+  });
+});
+
+/**
+ * 云端 key 归一化。
+ *
+ * 这是**第二处会静默弄错数据的地方**：归一化对象错位不会报错，只会让一批
+ * 进度在设备之间彻底消失，而界面上看不出任何异常。
+ */
+describe("云端 key 归一化", () => {
+  const rows = (keys: readonly string[]): Map<string, RemoteRow> =>
+    new Map(keys.map((key) => [key, { mastered: true, at: 1000 }]));
+
+  /*
+   * 短句主键必须原样通过。
+   *
+   * 真实故障：短句 key 是 `SENT|分片|英文`，**恰好 3 段**，而旧词表主键的
+   * 判据是「至少 3 段就是旧格式」。落到下面那套换算里，同一片的所有句子
+   * 会被当成「同一个词的多个词性行」压成一条 `SENT|eslfast-1` ——
+   * 词表里不存在这个 key，界面上看不见，而真正的句子进度一到云端就全丢，
+   * 且不报任何错。
+   */
+  it("短句主键原样通过，不会被当成旧词表主键", () => {
+    const sentences = [
+      "SENT|eslfast-1|Where do you live?",
+      "SENT|eslfast-1|I live in Pasadena.",
+      "SENT|eslfast-1|Where is Pasadena?",
+    ];
+    const out = normalizeRemoteKeys(rows(sentences));
+    expect([...out.keys()].sort()).toEqual([...sentences].sort());
+  });
+
+  it("短句主键里含竖线也不会被切开", () => {
+    // 英文原文出现 `|` 时 key 会有 4 段 —— 前缀判断必须优先于段数判断
+    const key = "SENT|conv-1|Either A | or B.";
+    expect([...normalizeRemoteKeys(rows([key])).keys()]).toEqual([key]);
+  });
+
+  it("新格式词表主键原样通过", () => {
+    const keys = ["A1|about", "B2|abandon", "PHRASE|have to"];
+    expect([...normalizeRemoteKeys(rows(keys)).keys()].sort()).toEqual([...keys].sort());
+  });
+
+  it("旧格式仍按单词收敛到最低等级", () => {
+    const out = normalizeRemoteKeys(rows(["A1|arm|n.", "C1|arm|v."]));
+    expect([...out.keys()]).toEqual(["A1|arm"]);
+  });
+
+  /*
+   * 同片多句各自保留：这是上面那条 bug 的直接表现 —— 修复前它们会塌成一条。
+   */
+  it("同一分片的多句各自独立", () => {
+    const keys = ["SENT|conv-1|Hi.", "SENT|conv-1|Hello.", "SENT|conv-1|Hey."];
+    expect(normalizeRemoteKeys(rows(keys)).size).toBe(3);
+  });
+
+  it("词表与短句混在一起时互不干扰", () => {
+    const out = normalizeRemoteKeys(rows(["A1|about", "SENT|eslfast-1|Hello."]));
+    expect([...out.keys()].sort()).toEqual(["A1|about", "SENT|eslfast-1|Hello."]);
   });
 });
