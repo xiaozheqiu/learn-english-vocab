@@ -17,6 +17,13 @@ const GuidePage = lazy(() =>
   import("@/components/GuidePage").then((module) => ({ default: module.GuidePage })),
 );
 
+/**
+ * 顶栏标题。
+ *
+ * `guide` 仍在这里，但**不是板块** —— 它只从「关于」面板进得去，
+ * 进去之后标题栏要显示「词性对照」，否则顶上会空一格。
+ * 它不是切换器上的一格，见下方 `mobile-switch` 的注释。
+ */
 const ROUTE_TITLES: Record<Route, string> = {
   list: "词表",
   sentences: "短句",
@@ -136,7 +143,14 @@ export function MobileShell({
               ["phrases", "词组", Layers],
             ] as const
           ).map(([target, label, Icon]) => {
-            // 词性对照属于词表的从属页，切换器仍高亮「词表」
+            /*
+             * 词性对照不是板块，是词表的从属说明页 —— 从「关于」面板进去时
+             * 切换器仍高亮「词表」，不然三格全灭会像断线。
+             *
+             * 它也**不占一格**：那三个位置留给三个数据板块。词性对照只在
+             * 词表里出现（短句不显示词性、词组 5564 条里只有 16 条有），
+             * 单独占一格等于让最弱的一项和三个板块平起平坐。
+             */
             const current = route === "guide" ? "list" : route;
             return (
               <button

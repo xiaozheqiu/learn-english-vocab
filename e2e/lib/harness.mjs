@@ -210,7 +210,19 @@ export async function waitMainShell(page) {
 
 export const nav = {
   list: (page) => page.getByRole("tab", { name: "词表" }).last(),
-  guide: (page) => page.getByRole("tab", { name: "词性对照" }).last(),
+  /**
+   * 词性对照的**唯一入口**：关于面板里那个按钮。
+   *
+   * 它曾经是顶栏的一根 tab（`getByRole("tab", { name: "词性对照" })`）。
+   * 那个页签撤掉了 —— 词性对照只是一张说明表，而且只有词表用得上
+   * （短句不显示词性、词组 5564 条里只有 16 条有）。留着它会让最弱的一项
+   * 和三根数据页签平起平坐，也让顶栏在带进度标签时更挤。
+   *
+   * 所以这里改成「打开关于 → 点打开词性对照表」两步。注意它是**两步**：
+   * 直接 `getByRole("button", { name: /打开词性对照表/ })` 在面板没打开时
+   * 找不到元素（面板是 Radix Dialog，未打开时不挂在文档里）。
+   */
+  guide: (page) => page.getByRole("button", { name: /打开词性对照表/ }),
   about: (page) => page.getByRole("button", { name: "关于", exact: true }),
   filter: (page) => page.locator('[data-testid="filter-trigger"]'),
   bulk: (page) => page.locator('[data-testid="bulk-fab"]'),

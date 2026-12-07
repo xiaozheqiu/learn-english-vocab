@@ -149,9 +149,12 @@ async function run() {
     const wordRows = await page.locator('li[data-key]:not([data-key*="SENT|"])').count();
     report.check("route.noWordRows", wordRows === 0, `词表行 ${wordRows}`);
 
-    // 桌面顶栏四根页签：词表 / 短句 / 词组 / 词性对照
+    /*
+     * 桌面顶栏三根页签：词表 / 短句 / 词组 —— 只有数据板块才占页签。
+     * 词性对照撤出了（它是说明表，且只有词表用得上），入口在「关于」面板。
+     */
     const tabs = await page.locator('[role="tablist"] [role="tab"]').allTextContents();
-    report.check("route.tabCount", tabs.length === 4, tabs.join("|"));
+    report.check("route.tabCount", tabs.length === 3, tabs.join("|"));
     report.check(
       "route.hasSentenceTab",
       tabs.some((t) => t.includes("短句")),

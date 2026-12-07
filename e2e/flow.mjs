@@ -546,7 +546,7 @@ try {
   );
 
   // 切到词性对照再切回来：面板换过显示状态，顺序不得改变。
-  // 移动端顶栏没有词性对照入口（那是桌面 tablist 才有的），所以直接改 hash 切路由。
+  // 词性对照不在任何导航上（只剩「关于」面板一个入口），所以直接改 hash 切路由。
   await page.evaluate(() => {
     location.hash = "#/guide";
   });
@@ -722,7 +722,7 @@ try {
     label: "guide route",
   });
   // 词性对照是懒加载模块（首屏不再包含 Markdown 解析器），渲染要等模块到位。
-  // 与桌面那条（desktop.guideTabWorks）保持同一判据：等正文，不用固定 sleep。
+  // 与桌面那条（desktop.guideOpensFromAbout）保持同一判据：等正文，不用固定 sleep。
   const mobileGuideChars = await until(
     page,
     async () => {
@@ -932,6 +932,14 @@ try {
   report.check("desktop.spaceTogglesMastery", true);
   // 复原，避免污染后面的用例
   await desktop.keyboard.press(" ");
+  /*
+   * 词性对照现在只能从「关于」进 —— 顶栏那根 tab 已撤掉。
+   * 两步：先开面板，再点里面的按钮，然后等路由切过去。
+   */
+  await nav.about(desktop).click();
+  await until(desktop, async () => (await desktop.locator('[role="dialog"]').count()) > 0, {
+    label: "about opened",
+  });
   await nav.guide(desktop).click();
   await until(desktop, async () => (await desktop.evaluate(() => location.hash)) === "#/guide", {
     label: "desktop guide route",
@@ -945,7 +953,7 @@ try {
     },
     { label: "desktop guide rendered" },
   );
-  report.check("desktop.guideTabWorks", guideChars > 50, `${guideChars} chars`);
+  report.check("desktop.guideOpensFromAbout", guideChars > 50, `${guideChars} chars`);
   report.errors.push(...desktop.__errors);
   await closePage(desktop);
 } catch (error) {

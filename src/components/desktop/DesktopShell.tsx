@@ -17,17 +17,29 @@ const GuidePage = lazy(() =>
 );
 
 /**
- * 三条内容页 + 一个说明页。
+ * 三根页签，只有三个**数据板块**。
  *
  * 顺序即「学什么」的顺序：先单词、再句子、再词组。词组排在短句之后而不是
  * 之前，因为它默认按等级排，而 `at home` / `because of` 这些 A1 词组
  * 本身就要先认识单词才看得懂。
+ *
+ * ## 词性对照不再是页签
+ *
+ * 它曾经是第四根（`["guide", "词性对照"]`），与三个数据板块平级 ——
+ * 但它只是一张表：`n.` / `v.` / `adj.` 这些缩写是什么意思。
+ *
+ * 而且**只有词表用得上它**：短句那一栏根本不显示词性；词组 5564 条里只有
+ * 16 条有词性，早就从表格列里撤掉了。为一个只有一类内容用得上的说明页
+ * 占一根主 tab，等于让最弱的一项和三个板块争夺顶栏宽度 —— 四根页签时
+ * 「词表0/894」那种带进度的标签已经开始挤。
+ *
+ * 入口移到「关于」面板里那个按钮（`AboutSection` 的 `onOpenGuide`），
+ * 那里本来就有。`#/guide` 路由保留，旧书签仍然打开它，只是不再上主导航。
  */
 const NAV: readonly [Route, string][] = [
   ["list", "词表"],
   ["sentences", "短句"],
   ["phrases", "词组"],
-  ["guide", "词性对照"],
 ];
 
 /**
@@ -78,6 +90,11 @@ export function DesktopShell({
   }, [route]);
 
   const jumpToSearch = useCallback(() => {
+    /*
+     * 说明页没有搜索框，`⌘F` 落到那里就先去词表 —— 否则按下去什么都不发生，
+     * 用户会以为搜索坏了。词性对照不再占页签之后这条分支仍然保留：
+     * `#/guide` 还能从「关于」面板进去，那时 searchKind 会停在上一页。
+     */
     if (searchKind === "guide") {
       navigate("list");
       return;
@@ -135,10 +152,9 @@ export function DesktopShell({
               */}
               {/*
                 只印「已掌握/总数」。板块名（A1 / 短语动词 / 全部类别）在页面
-                侧栏底部那块深绿卡片里已经有，tab 上再印一遍会把页签撑宽、
-                四根页签时顶栏开始换行。
+                侧栏底部那块深绿卡片里已经有，tab 上再印一遍会把页签撑宽。
               */}
-              {route === value && value !== "guide" && progress && progress.total > 0 && (
+              {route === value && progress && progress.total > 0 && (
                 <span className="desktop-nav-progress tnum" data-testid="tab-progress">
                   {progress.mastered}/{progress.total}
                 </span>

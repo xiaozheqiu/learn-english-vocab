@@ -104,7 +104,7 @@ export function AboutSection({
           词性对照表
         </h3>
         <p className="mt-0.5 text-[12px] leading-5 text-ink-soft">
-          名词、动词、形容词等缩写与用法说明。
+          名词、动词、形容词等缩写与用法说明。只在词表里显示词性，所以这张表也从这里进。
         </p>
         <Button variant="outline" size="touch" className="mt-1.5 w-full" onClick={onOpenGuide}>
           <BookOpen className="h-4 w-4" aria-hidden="true" />
