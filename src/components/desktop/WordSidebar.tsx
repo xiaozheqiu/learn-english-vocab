@@ -2,7 +2,7 @@ import type { RefObject } from "react";
 import { Search, X } from "lucide-react";
 import type { WordListController } from "@/hooks/useWordList";
 import { INITIALS } from "@/lib/listView";
-import { LEVELS, PHRASE_LEVEL, bucketLabel, type MasteryFilter } from "@/lib/types";
+import { LEVELS, bucketLabel, type MasteryFilter } from "@/lib/types";
 
 const MODES: readonly { value: MasteryFilter; label: string }[] = [
   { value: "all", label: "全部" },
@@ -79,7 +79,7 @@ function WordSidebar({
           aria-labelledby="desktop-level-title"
           data-testid="filter-level"
         >
-          {[...LEVELS, PHRASE_LEVEL].map((level) => (
+          {LEVELS.map((level) => (
             <button
               key={level}
               type="button"

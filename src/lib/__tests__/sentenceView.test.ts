@@ -37,15 +37,35 @@ const ALL: SentenceCriteria = {
 };
 
 describe("句子行", () => {
-  it("主键带分片，不带等级", () => {
+  /*
+   * 主键是 `SENT|分片|单元|英文` 四段。
+   *
+   * 第三段 unit 是 2026-12 加的：全量 33400 行里有 656 行属于「同分片内
+   * 同英文但不同单元」（`Why not?` 在 eslfast-1 里出现在 5 段对话中）。
+   * 主键只有三段时，这 656 行共享一个键 —— 勾一句会连带把另外几段的
+   * 同一句一起标成已掌握。
+   */
+  it("主键带分片与单元，不带等级", () => {
     const row = ROWS[0]!;
-    expect(row.key).toBe("SENT|conv-1|Where do you live?");
+    expect(row.key).toBe("SENT|conv-1|日常生活 一 · I Live in Pasadena|Where do you live?");
     // 等级变了主键不变：升级语料的等级标注不该让进度丢失
-    expect(sentenceKey("conv-1", "Where do you live?")).toBe(row.key);
+    expect(sentenceKey("conv-1", "日常生活 一 · I Live in Pasadena", "Where do you live?")).toBe(
+      row.key,
+    );
   });
 
   it("同一句在不同分片里主键不同", () => {
-    expect(sentenceKey("conv-1", "Hi")).not.toBe(sentenceKey("conv-2", "Hi"));
+    expect(sentenceKey("conv-1", "单位", "Hi")).not.toBe(sentenceKey("conv-2", "单位", "Hi"));
+  });
+
+  /*
+   * 这一条守的是这次修的 bug 本身：同一分片、同一英文、不同单元 ——
+   * 语料里真实存在 656 行，它们必须各有各的键。
+   */
+  it("同一分片内同一句在不同单元里主键不同", () => {
+    const a = sentenceKey("eslfast-1", "日常生活 一 · Do You Have a Girlfriend?", "Why not?");
+    const b = sentenceKey("eslfast-1", "约会交友 · Ask Her Out", "Why not?");
+    expect(a).not.toBe(b);
   });
 
   /*

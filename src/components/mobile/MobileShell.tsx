@@ -1,10 +1,12 @@
 import { lazy, Suspense, useMemo } from "react";
-import { BookA, Info, Quote } from "lucide-react";
+import { BookA, Info, Layers, Quote } from "lucide-react";
 import { MobileWordList } from "./MobileWordList";
 import { MobileSentenceList } from "./MobileSentenceList";
+import { MobilePhraseList } from "./MobilePhraseList";
 import { MobileAboutSheet } from "./MobileAboutSheet";
 import { PageSlot } from "@/components/shared/PageSlot";
 import { AboutSection } from "@/components/Panel/sections/AboutSection";
+import { SyncIndicator } from "@/components/shared/SyncIndicator";
 import type { ShellProps } from "@/components/contracts";
 import { navigate, type Route } from "@/lib/route";
 import { useTabProgress } from "@/hooks/useTabProgress";
@@ -18,6 +20,7 @@ const GuidePage = lazy(() =>
 const ROUTE_TITLES: Record<Route, string> = {
   list: "词表",
   sentences: "短句",
+  phrases: "词组",
   guide: "词性对照",
 };
 
@@ -97,6 +100,18 @@ export function MobileShell({
           >
             <Info className="h-4 w-4" aria-hidden="true" />
           </button>
+
+          {/*
+            同步状态绝对定位在标题行右侧 —— 它不占高度。
+            以前这里是 `.mobile-banner`（顶栏下方一条全宽横条），一出现就把
+            切换器和列表往下推，消失再弹回来；手机上那一下抖动比桌面更明显，
+            因为整个内容区只有 844px 高。
+          */}
+          <SyncIndicator
+            busy={store.syncBusy}
+            error={store.cloudError}
+            onOpenAbout={() => onAboutOpenChange(true)}
+          />
         </div>
 
         {store.bootTimeout && (
@@ -109,16 +124,6 @@ export function MobileShell({
             浏览器禁止本地存储，本次进度不会保存
           </p>
         )}
-        {store.cloud === "syncing" && (
-          <p className="mobile-banner" role="status" aria-live="polite" data-testid="top-syncing">
-            正在与云端同步…
-          </p>
-        )}
-        {store.cloud === "error" && store.cloudError && (
-          <p className="mobile-banner" role="status" data-testid="top-sync-error">
-            {store.cloudError}
-          </p>
-        )}
       </header>
 
       {/* 移动端顶栏放不下三根页签，用这条窄切换器进短句 */}
@@ -128,6 +133,7 @@ export function MobileShell({
             [
               ["list", "词表", BookA],
               ["sentences", "短句", Quote],
+              ["phrases", "词组", Layers],
             ] as const
           ).map(([target, label, Icon]) => {
             // 词性对照属于词表的从属页，切换器仍高亮「词表」
@@ -146,9 +152,15 @@ export function MobileShell({
                   「A1 232/900」贴在 tab 右侧，取代页面里那一行独立进度条。
                   只在当前 tab 上显示 —— 另一页的数字此刻不可见，摆上去只是噪声。
                 */}
+                {/*
+                  进度只显示「已掌握/总数」，不显示板块名。
+                  三格之后每格约 110px，「词组 全部类别 0/5564」那种串会被
+                  截成「全部类别 0/5…」，读起来像坏掉。板块名在页面里本来就有
+                  （侧栏底部那块），tab 上需要的只是「这一栏做到哪了」。
+                */}
                 {current === target && progress && progress.total > 0 && (
                   <span className="mobile-switch-progress tnum" data-testid="tab-progress">
-                    {progress.scope} {progress.mastered}/{progress.total}
+                    {progress.mastered}/{progress.total}
                   </span>
                 )}
               </button>
@@ -169,6 +181,9 @@ export function MobileShell({
           </PageSlot>
           <PageSlot active={route === "sentences"} className="h-full">
             <MobileSentenceList store={store} active={route === "sentences"} />
+          </PageSlot>
+          <PageSlot active={route === "phrases"} className="h-full">
+            <MobilePhraseList store={store} active={route === "phrases"} />
           </PageSlot>
           <PageSlot
             active={route === "guide"}

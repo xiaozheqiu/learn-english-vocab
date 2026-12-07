@@ -100,9 +100,38 @@ export interface SentenceChunk {
  */
 export type RawSentence = [string, string, string];
 
-/** 主键。等级不进主键 —— 同一句的等级标注可能随语料更新而变，不该因此丢进度 */
-export function sentenceKey(chunk: string, en: string): string {
-  return `SENT|${chunk}|${en}`;
+/**
+ * 主键：`SENT|<分片>|<单元>|<英文原句>`。
+ *
+ * ## 为什么必须带 unit
+ *
+ * 同一句话在语料里会反复出现 —— `Why not?` 在 eslfast-1 里出现在 5 段不同的
+ * 对话中，`What do you mean?` 出现 10 次。全量 33400 行里有 **656 行**属于
+ * 「同分片内同英文但不同单元」，分布在 30 个分片里（conv-8 一处就有 117 行）。
+ *
+ * 早先主键是 `SENT|<分片>|<英文>`，于是这 656 行共享同一个键 ——
+ * 勾掉「约会交友 / Ask Her Out」里的 `Why not?`，另外 4 段对话里的
+ * 同一个句子也会一起变成已掌握，而用户根本没学过那几段。反过来取消也一样。
+ *
+ * 这不是「重复数据」，是**语料的真实结构**：每一段对话都是独立的课文，
+ * 同一个短句在不同语境里出现，本来就该分别记「这一段我学过了没」。
+ * 所以修主键而不是去重（去重会像早先那次一样把对话拆残）。
+ *
+ * ## 为什么 unit 放在英文前面
+ *
+ * 英文原句里可能有 `|`（虽然当前语料里没有），放在最后一位时只要句子含 `|`
+ * 就会把段数算错。unit 是受控字符串（`主题 · 单元`），不含竖线，放前面安全。
+ *
+ * ## 旧进度
+ *
+ * 旧键 `SENT|分片|英文` 有三段，新键四段。`keyKind()` 只看 `SENT|` 前缀，
+ * 两种格式都认作短句，不会误判成词表键。旧键由
+ * `db.ts` 的 `migrateSentenceKeys()` 换算：把旧键展开到该分片内所有
+ * 同英文的行（用户当时看到的那一行确实标过，其余副本没标过 —— 但无法
+ * 区分是哪一个，只能保守地全部继承）。
+ */
+export function sentenceKey(chunk: string, unit: string, en: string): string {
+  return `SENT|${chunk}|${unit}|${en}`;
 }
 
 /**
@@ -125,7 +154,7 @@ export function buildSentences(chunk: string, rows: readonly RawSentence[]): Sen
   return rows.map(([en, zh, unit]) => {
     const { topic, title } = splitUnit(unit);
     return {
-      key: sentenceKey(chunk, en),
+      key: sentenceKey(chunk, unit, en),
       chunk,
       en,
       zh,
@@ -213,4 +242,42 @@ export function cachedSentences(): Sentence[] {
 /** 某个分片是否已载入 */
 export function isChunkLoaded(id: string): boolean {
   return chunkCache.has(id);
+}
+
+/**
+ * 建「分片|英文 → 单元[]」索引，供短句主键迁移用。
+ *
+ * ## 为什么要读全部分片
+ *
+ * 旧的三段键 `SENT|分片|英文` 缺 unit，而 unit 只能从语料查。要展开旧键，
+ * 就得知道「这个分片里这句英文出现在哪些单元」—— 那是全量信息，没有捷径。
+ *
+ * ## 代价与时机
+ *
+ * 全量 31 片、33400 行，解压后约 4.5MB。这只在**真的存在旧三段键时**才调用
+ * （`pendingMigrations()` 先看段数，绝大多数用户升级一次之后就不再触发）。
+ * 与词表那条「有待迁数据才 loadAll」是同一个取向：不为一次性的迁移让每次
+ * 启动都付带宽。
+ *
+ * 分片加载失败就跳过那一部分：迁移会保守地保留旧键（`expand` 查不到时返回
+ * null），不会因为一个分片 404 就把进度删掉。
+ */
+export async function buildSentenceUnitIndex(): Promise<Map<string, string[]>> {
+  const index = new Map<string, string[]>();
+  const chunks = manifestSync();
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      const rows = await loadSentenceChunk(chunk.id);
+      for (const row of rows) {
+        const key = `${row.chunk}|${row.en}`;
+        const units = index.get(key);
+        if (units) {
+          if (!units.includes(row.unit)) units.push(row.unit);
+        } else {
+          index.set(key, [row.unit]);
+        }
+      }
+    }),
+  );
+  return index;
 }

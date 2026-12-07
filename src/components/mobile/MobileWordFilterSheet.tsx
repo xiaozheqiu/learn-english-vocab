@@ -98,8 +98,8 @@ export function MobileWordFilterSheet({ controller }: { controller: WordListCont
                 className="sheet-section-grid sheet-section-grid-cols-4"
               >
                 {[
+                  // 短语栏已撤掉（那 11 条搬进 #/phrases），这里只剩五个等级 + 全部
                   ...LEVELS.map((item) => ({ value: item as LevelFilter, label: item as string })),
-                  { value: "PHRASE" as LevelFilter, label: "短语" },
                   { value: "ALL" as LevelFilter, label: "全部" },
                 ].map((item) => (
                   <button

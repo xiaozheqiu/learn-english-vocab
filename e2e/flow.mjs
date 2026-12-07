@@ -56,7 +56,21 @@ function countS(buckets) {
 }
 
 const S_IN_A1 = countS(["A1"]);
-const S_IN_ALL = countS(["A1", "A2", "B1", "B2", "C1", "PHRASE"]);
+const S_IN_ALL = countS(["A1", "A2", "B1", "B2", "C1"]);
+
+/**
+ * 词表总条数（今 4944）。
+ *
+ * 4955 → 4944 是因为 11 条含空格的多词条目（because of / have to / ice cream …）
+ * 这一版迁进了词组栏（`#/phrases`）。从产物算出来而不是写死：写死的话
+ * 每次数据更新都要改，而红的原因与「重置有没有生效」毫无关系。
+ */
+const WORD_TOTAL = ["A1", "A2", "B1", "B2", "C1"].reduce(
+  (sum, bucket) =>
+    sum +
+    JSON.parse(readFileSync(new URL(`../src/data/${bucket}.json`, import.meta.url), "utf8")).length,
+  0,
+);
 
 async function checkEntryLayout(page, prefix) {
   const shape = await until(
@@ -135,7 +149,7 @@ try {
   await page.waitForTimeout(200);
 
   /*
-   * 「难度（CEFR）」筛选已移除：它和等级在 4955 条里完全一致，
+   * 「难度（CEFR）」筛选已移除：它和等级在全部词条里完全一致，
    * 等于同一个轴做了两遍。这组断言盯住它不得回到抽屉里。
    */
   await openFilter(page);
@@ -158,7 +172,7 @@ try {
    * 三个维度整档下线，一个都不该回来：
    *
    *   学习档位      和等级回答同一个问题，词表本身就是官方分级清单
-   *   牛津 3000/5000 词表就是那 4955 个官方词头，分界又和等级高度重叠
+   *   牛津 3000/5000 词表就是那 4944 个官方词头，分界又和等级高度重叠
    *   距上次标记    只有已标掌握的词才有标记时间，等于把筛选和复习排期混在一起
    *
    * 一起查「控件不在」和「文案不在」：光删控件、留标题也算没删干净。
@@ -263,17 +277,29 @@ try {
    * 断言的性质没变：档位跟着当前等级走、勾一个词数字 +1。
    */
   const scopeEl = page.locator('[data-testid="tab-progress"]');
+  /*
+   * tab 上只印「已掌握/总数」，不印板块名。
+   *
+   * 三格切换器（词表 / 短句 / 词组）之后每格约 110px，「全库 12/4944」那串
+   * 会被截成「全库 12/49…」。板块名在页面侧栏底部那块有，tab 上留数字就够。
+   *
+   * 「档位跟着等级走」这条性质改用**分母**断言：A2 的分母 = A2 的词数、
+   * 全库的分母 = 4944，两者不同，所以分母能唯一确定当前档位。
+   */
   const parseScope = (text) => {
-    // 形如「A2 0/892」或「全库 12/4955」
-    const m = /^(\S+)\s+(\d+)\/(\d+)$/.exec(text.trim());
-    return m ? { scope: m[1], mastered: Number(m[2]), total: Number(m[3]) } : null;
+    // 形如「0/788」或「12/4944」
+    const m = /^(\d+)\/(\d+)$/.exec(text.trim());
+    return m ? { mastered: Number(m[1]), total: Number(m[2]) } : null;
   };
   const scopeOf = async () => parseScope(await scopeEl.innerText());
   const a2Before = await scopeOf();
+  const A2_TOTAL = JSON.parse(
+    readFileSync(new URL("../src/data/A2.json", import.meta.url), "utf8"),
+  ).length;
   report.check(
     "scope.followsLevel",
-    a2Before.scope === "A2" && a2Before.total > 0 && a2Before.mastered === 0,
-    JSON.stringify(a2Before),
+    a2Before.total === A2_TOTAL && a2Before.mastered === 0,
+    `${JSON.stringify(a2Before)} / A2 应为 ${A2_TOTAL}`,
   );
   const markBtn = page.locator("li[data-key]").first().locator("button").first();
   await markBtn.click();
@@ -291,7 +317,7 @@ try {
   await nav.dialog(page).locator('[data-testid="filter-done"]').click();
   await waitDialogClosed(page);
   await waitRows(page, 20);
-  report.check("scope.resetToAllLevels", (await scopeOf()).scope === "全库");
+  report.check("scope.resetToAllLevels", (await scopeOf()).total === WORD_TOTAL);
 
   /* ── 3b-2. 首字母筛选 ───────────────────────────────────────── */
   /*
@@ -394,7 +420,11 @@ try {
   const resetPreview = await page
     .locator('[data-testid="filter-preview"]')
     .getAttribute("data-count");
-  report.check("filter.resetClearsNewDimensions", Number(resetPreview) === 4955, resetPreview);
+  report.check(
+    "filter.resetClearsNewDimensions",
+    Number(resetPreview) === WORD_TOTAL,
+    resetPreview,
+  );
   await nav.dialog(page).locator('[data-testid="filter-done"]').click();
   await waitDialogClosed(page);
   await waitRows(page, 20);
@@ -646,7 +676,7 @@ try {
   const dialog = nav.dialog(page);
   report.check("panel.noTabs", (await page.getByRole("tab").count()) === 0);
   const aboutText = await dialog.innerText();
-  report.check("panel.keepsAbout", /关于/.test(aboutText) && /4955/.test(aboutText));
+  report.check("panel.keepsAbout", /关于/.test(aboutText) && /4944/.test(aboutText));
   report.check(
     "panel.noDataSection",
     (await page.getByRole("button", { name: /导出 JSON/ }).count()) === 0 &&

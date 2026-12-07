@@ -9,7 +9,12 @@
  * 隐私模式打不开 IDB 时整体降级为内存态，由上层展示「本次进度不会保存」。
  */
 import { openDB, type DBSchema, type IDBPDatabase, type OpenDBCallbacks } from "idb";
-import { isLegacyWordKey, migrateKey, remapWithBuckets } from "./masteryKey";
+import {
+  SENTENCE_KEY_PREFIX,
+  isLegacyWordKey,
+  migrateKey,
+  remapWithBuckets,
+} from "./masteryKey";
 import {
   DB_NAME,
   DB_VERSION,
@@ -59,6 +64,13 @@ export const META_KEYS = {
    * （新用户只经历后者、或者从没碰过旧版 localStorage 的用户只经历前者）。
    */
   migratedKeys: "migratedKeys",
+  /**
+   * 短句主键从 `SENT|分片|英文` 换成 `SENT|分片|单元|英文` 的那次换算。
+   *
+   * 与 `migratedKeys` 分开记：那是词表的主键（`等级|单词|词性` → `板块|单词`），
+   * 这是短句的，两者独立发生。合并成一个标기会让其中一个永远不跑。
+   */
+  migratedSentenceKeys: "migratedSentenceKeys",
 } as const;
 
 /** v1 遗留的 meta 键：打开库时顺手清掉，不留在用户的存储里 */
@@ -67,6 +79,7 @@ const LEGACY_META_KEYS = ["lockEnabled", "pinHash", "lockGraceUntil", "setupDone
 export const DEFAULT_META: MetaState = {
   migratedFromLocal: false,
   migratedKeys: false,
+  migratedSentenceKeys: false,
   prefs: DEFAULT_PREFS,
 };
 
@@ -337,6 +350,9 @@ export async function loadSnapshot(): Promise<Snapshot> {
         metaMap.get(META_KEYS.migratedFromLocal) ?? DEFAULT_META.migratedFromLocal,
       ),
       migratedKeys: Boolean(metaMap.get(META_KEYS.migratedKeys) ?? DEFAULT_META.migratedKeys),
+      migratedSentenceKeys: Boolean(
+        metaMap.get(META_KEYS.migratedSentenceKeys) ?? DEFAULT_META.migratedSentenceKeys,
+      ),
       prefs: normalizePrefs(metaMap.get(META_KEYS.prefs)),
     };
 
@@ -554,7 +570,19 @@ export async function migrateLegacy(
  * 存在的意义是不让「迁移要读词表」变成首屏的常态开销：绝大多数用户升级过一次
  * 之后这里返回全 false，首屏就完全不必 loadAll，仍然只加载默认等级。
  */
-export async function pendingMigrations(): Promise<{ keys: boolean; legacy: boolean }> {
+export interface PendingMigrations {
+  keys: boolean;
+  legacy: boolean;
+  /**
+   * 有没有三段的旧短句键要展开成四段。
+   *
+   * 判据只能是「库里存在三段 `SENT|` 键」—— 与 `keys` 不同，这里没有
+   * 词表可供对照，也不需要：三段还是四段，看段数就知道。
+   */
+  sentences: boolean;
+}
+
+export async function pendingMigrations(): Promise<PendingMigrations> {
   /** 旧 localStorage 还没导过，且确实有数据 → 才值得为它读词表 */
   let hasLegacyData: boolean;
   try {
@@ -565,6 +593,15 @@ export async function pendingMigrations(): Promise<{ keys: boolean; legacy: bool
     hasLegacyData = false;
   }
 
+  /** 三段 `SENT|` 键 = 旧格式。四段是新格式，不动 */
+  const needsSentenceExpansion = (keys: Iterable<string>): boolean => {
+    for (const key of keys) {
+      if (!key.startsWith(SENTENCE_KEY_PREFIX)) continue;
+      if (key.split("|").length === 3) return true;
+    }
+    return false;
+  };
+
   const handle = await db();
   if (!handle) {
     memory ??= emptySnapshot();
@@ -572,16 +609,21 @@ export async function pendingMigrations(): Promise<{ keys: boolean; legacy: bool
     return {
       keys: needsKeyMigration(memory.mastery.keys(), memory.meta.migratedKeys),
       legacy,
+      sentences:
+        !memory.meta.migratedSentenceKeys && needsSentenceExpansion(memory.mastery.keys()),
     };
   }
-  const [keysDone, legacyDone, masteryKeys] = await Promise.all([
+  const [keysDone, legacyDone, sentenceDone, masteryKeys] = await Promise.all([
     handle.get("meta", META_KEYS.migratedKeys),
     handle.get("meta", META_KEYS.migratedFromLocal),
+    handle.get("meta", META_KEYS.migratedSentenceKeys),
     handle.getAllKeys("mastery"),
-  ]).catch(() => [true, true, []] as const);
+  ]).catch(() => [true, true, true, []] as const);
+  const allKeys = new Set(masteryKeys.map(String));
   return {
-    keys: needsKeyMigration(new Set(masteryKeys.map(String)), Boolean(keysDone)),
+    keys: needsKeyMigration(allKeys, Boolean(keysDone)),
     legacy: !legacyDone && hasLegacyData,
+    sentences: !sentenceDone && needsSentenceExpansion(allKeys),
   };
 }
 
@@ -592,7 +634,9 @@ export async function pendingMigrations(): Promise<{ keys: boolean; legacy: bool
  *
  * 早先这里只判 `!migratedKeys`，而全新用户的库里**根本没有这个标记**
  * （它由迁移自己写入）——于是「从未迁移过」被当成了「有待迁移」，
- * 首屏无条件 `loadAll()`，把 A1–C1 + PHRASE 六个分包（168KB）全下下来。
+ * 首屏无条件 `loadAll()`，把 A1–C1 五个分包全下下来。
+ *
+ * （当时是六个分包 —— 短语栏还在词表里；那一栏已撤，但这段判据与它无关。）
  * 实测 4x CPU + Fast 3G 下这段占掉 1234–1780ms 的窗口，
  * 无论用户打开的是词表还是短句页，都得先付这笔带宽。
  *
@@ -692,4 +736,104 @@ export async function migrateMasteryKeys(
 
   await handle.put("meta", true, META_KEYS.migratedKeys);
   return { before: rows.length, after: remapped.size };
+}
+
+/**
+ * 短句主键从三段换成四段：`SENT|分片|英文` → `SENT|分片|单元|英文`。
+ *
+ * ## 为什么要换
+ *
+ * 全量 33400 行里有 656 行是「同一分片、同一英文、不同单元」——
+ * `Why not?` 在 eslfast-1 里出现在 5 段不同的对话中。三段主键让这 5 行
+ * 共享一个键：勾掉其中一段的那句，另外 4 段里同一个句子也会变成已掌握。
+ *
+ * ## 旧键怎么展开
+ *
+ * 旧键缺的就是 unit，而 unit 只能从**当前语料**查：给一份
+ * `Map<"分片|英文", 单元[]>`，把旧键展开成该分片内所有同英文行的新键。
+ *
+ * 这样做是**保守的**：用户当时只标过其中一行，但旧数据里没有信息能区分是哪一行。
+ * 宁可多继承（另外几段也显示已掌握）也不能少继承（用户看到进度丢了）——
+ * 前者是可解释的、且用户能自己取消；后者会让人以为数据坏了。
+ *
+ * 展开是幂等的：跑第二遍会得到同样的结果，由 `migratedSentenceKeys` 标记挡住。
+ *
+ * @param index `Map<分片|英文, 单元[]>`，由 `useVocabStore` 从当前短句清单建。
+ * @returns 换算前后的条数；没有需要换算的键时返回 null。
+ */
+export async function migrateSentenceKeys(
+  index: ReadonlyMap<string, readonly string[]>,
+): Promise<{ before: number; after: number } | null> {
+  /** 三段旧键 → 该分片内所有同英文行的新键；不是旧格式返回 null */
+  const expand = (key: string): string[] | null => {
+    if (!key.startsWith(SENTENCE_KEY_PREFIX)) return null;
+    const parts = key.split("|");
+    if (parts.length !== 3) return null; // 已经是四段（或更怪），不动
+    const [, chunk, en] = parts;
+    if (!chunk || en === undefined) return null;
+    const units = index.get(`${chunk}|${en}`);
+    if (!units || units.length === 0) return null; // 语料里查不到：原样留着
+    return units.map((unit) => `SENT|${chunk}|${unit}|${en}`);
+  };
+
+  const handle = await db();
+  if (!handle) {
+    memory ??= emptySnapshot();
+    const snapshot = memory;
+    if (snapshot.meta.migratedSentenceKeys) return null;
+    const before = snapshot.mastery.size;
+    const remapped = new Map<string, number>();
+    for (const [key, at] of snapshot.mastery) {
+      const next = expand(key);
+      if (!next) {
+        remapped.set(key, at);
+        continue;
+      }
+      for (const newKey of next) {
+        const prev = remapped.get(newKey);
+        if (prev === undefined || at > prev) remapped.set(newKey, at);
+      }
+    }
+    snapshot.mastery = remapped;
+    snapshot.meta = { ...snapshot.meta, migratedSentenceKeys: true };
+    return { before, after: remapped.size };
+  }
+
+  const done = await handle.get("meta", META_KEYS.migratedSentenceKeys);
+  if (done) return null;
+
+  const rows = await handle.getAll("mastery");
+  if (rows.length === 0) {
+    await handle.put("meta", true, META_KEYS.migratedSentenceKeys);
+    return { before: 0, after: 0 };
+  }
+
+  const remapped = new Map<string, number>();
+  let changed = 0;
+  for (const row of rows) {
+    const at = Number(row.at) || 0;
+    const next = expand(row.key);
+    if (!next) {
+      const prev = remapped.get(row.key);
+      if (prev === undefined || at > prev) remapped.set(row.key, at);
+      continue;
+    }
+    changed += 1;
+    for (const newKey of next) {
+      const prev = remapped.get(newKey);
+      if (prev === undefined || at > prev) remapped.set(newKey, at);
+    }
+  }
+
+  /*
+   * 只改短句键，词表与词组的行原样搬过去 —— 用同一个事务写两者，
+   * 保证「旧短句键已删」与「新短句键已写」同时成立。
+   */
+  const tx = handle.transaction("mastery", "readwrite");
+  for (const [key, at] of remapped) await tx.store.put({ key, at });
+  for (const row of rows) if (!remapped.has(row.key)) await tx.store.delete(row.key);
+  await tx.done;
+
+  await handle.put("meta", true, META_KEYS.migratedSentenceKeys);
+  return { before: rows.length - changed, after: remapped.size };
 }

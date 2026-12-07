@@ -18,7 +18,7 @@ import { readBuiltFamilies, readBuiltRows } from "../../../scripts/build-data.mj
 
 type Families = Record<string, { i?: string[]; d?: string[] }>;
 
-const BUCKETS = ["A1", "A2", "B1", "B2", "C1", "PHRASE"] as const;
+const BUCKETS = ["A1", "A2", "B1", "B2", "C1"] as const;
 
 function load() {
   return BUCKETS.map((bucket) => ({
@@ -108,13 +108,19 @@ describe("词族数据", () => {
     const formSet = new Set([...infl, ...der]);
     const extra = [...formSet].filter((f) => !words.has(f)).length;
 
-    expect(total).toBe(4955);
+    /*
+     * 4955 → 4944：11 条含空格的多词条目（because of / have to / ice cream …）
+     * 在这版迁进了词组栏，不再是词表条目。词族那几个数没变 ——
+     * 那 11 条本来就没有词形（`have to` 的屈折是 to have，不是同一个词头），
+     * 所以只是分母少了 11。
+     */
+    expect(total).toBe(4944);
     expect(heads.size).toBe(3827);
     expect(withFamily).toBe(3827);
     expect(infl.size).toBe(6272);
     expect(der.size).toBe(2253);
     expect(formSet.size).toBe(8524);
     expect(extra).toBe(7645);
-    expect(total + extra).toBe(12600);
+    expect(total + extra).toBe(12589);
   });
 });

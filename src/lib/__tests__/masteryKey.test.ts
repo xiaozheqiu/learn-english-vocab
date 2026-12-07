@@ -143,9 +143,15 @@ describe("旧主键换算", () => {
  * 一批短句进度。把判断收成一个函数，是让第三次不会再发生。
  */
 describe("key 类型判断", () => {
-  it("词表键是 word、短句键是 sentence", () => {
+  it("三种键各自认得出：词表 word、词组 phrase、短句 sentence", () => {
     expect(keyKind("A1|about")).toBe("word");
-    expect(keyKind("PHRASE|have to")).toBe("word");
+    /*
+     * `PHRASE|have to` 在旧版是**词表里的短语栏**（也算 word）。
+     * 2026-12 那 11 条搬进词组栏之后，同一个字符串换了归属 ——
+     * 这正是「按前缀判断」比「按段数猜」可靠的地方：形状没变，含义变了，
+     * 判断跟着常量走，不会静默错判。
+     */
+    expect(keyKind("PHRASE|have to")).toBe("phrase");
     expect(keyKind("SENT|eslfast-1|Hello.")).toBe("sentence");
   });
 

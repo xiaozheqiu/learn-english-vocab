@@ -16,7 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const BUCKETS = ["A1", "A2", "B1", "B2", "C1", "PHRASE"];
+const BUCKETS = ["A1", "A2", "B1", "B2", "C1"];
 
 const readJson = (p) => JSON.parse(readFileSync(path.join(ROOT, p), "utf8"));
 
@@ -158,7 +158,6 @@ function noFamilyCategory(entry) {
 const noFamily = entries.filter((e) => e.familySize === 0);
 const noFamilyByPos = {};
 for (const e of noFamily) {
-  if (e.bucket === "PHRASE") continue;
   const key = noFamilyCategory(e);
   noFamilyByPos[key] = (noFamilyByPos[key] ?? 0) + 1;
 }
@@ -255,5 +254,18 @@ console.error(
   `\n自检：逐板块相加 ${sumClickable}，全局 ${result.forms.clickable}，` +
     `差 ${sumClickable - result.forms.clickable}（跨板块重复的词形）`,
 );
-if (result.entries !== 4955)
-  console.error(`注意：条目数 ${result.entries} 不是 4955，文档里的数字需要同步`);
+/*
+ * 条数是「官方词头数 − 多词条目数」。
+ *
+ * 4955 是牛津官方 PDF 解析出的词头总数，其中 11 条含空格（because of / have to /
+ * ice cream …）2026-12 起归词组栏（`data/phrases/extra.js` 的注释里有完整说明），
+ * 所以词表条目是 4944。这里不写死 4944：官方清单若再更新（增删词头），
+ * 断言仍然成立，只有「多词条目的条数」会随着人手动的那几条变。
+ */
+const OFFICIAL_HEADS = official.length;
+const MULTIWORD = 11;
+if (result.entries !== OFFICIAL_HEADS - MULTIWORD)
+  console.error(
+    `注意：条目数 ${result.entries} ≠ 官方 ${OFFICIAL_HEADS} − 多词 ${MULTIWORD}，` +
+      `文档里的数字需要同步（多词条目的条数在 data/phrases/extra.js 里）`,
+  );

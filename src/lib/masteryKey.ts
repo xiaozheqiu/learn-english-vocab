@@ -14,30 +14,38 @@
  *
  *   A1|arm|n.          → A1|arm      （取最低等级那一行选的板块，即 A1）
  *   C1|arm|v.          → A1|arm      （同一个词的最高等级行并进 A1）
- *   A1|have to|modal v. → PHRASE|have to  （短语一律落短语栏）
  *   A1|one number/|…   → A1|one      （抓取残留的词头）
  *
- * 所以迁移不需要「词 → 板块」的完整对照表：把 key 拆出 `等级` 与 `单词`，
- * 再按短语规则决定板块即可。**一个词有多行时，任意一行都能算出同一个新 key**，
+ * 所以迁移不需要「词 → 板块」的完整对照表：把 key 拆出 `等级` 与 `单词` 即可。
+ * **一个词有多行时，任意一行都能算出同一个新 key**，
  * 于是「A1 的 arm 标了、C1 的 arm 没标」这种老状态会合并成「arm 已掌握」——
  * 这符合合并的语义：认识这个词，就是认识它的各个词性。
  *
  * 词头修正（`one number/` → `one`）必须显式列出，因为那是抓取事故，
  * 不能靠规则推出来。
+ *
+ * ## 短语那条规则去哪了
+ *
+ * 旧版还有一行「`A1|have to|modal v.` → `PHRASE|have to`（短语一律落短语栏）」。
+ * 现在它没了，但有空格的老 key **仍然会被算成 `PHRASE|have to`** ——
+ * 因为那个算式现在是 `migrateKey` 里唯一正确的答案：`have to` 不在任何
+ * A1–C1 板块里，它在词组栏（`lib/phrases.ts`），主键恰好就是 `PHRASE|have to`。
+ * 不同的是判断依据从「有没有空格」变成了「查词表」—— 见 `buildBucketMapFromWords`。
  */
-import { PHRASE_LEVEL } from "./types";
+import { PHRASE_BUCKET, PHRASE_KEY_PREFIX } from "./phrases";
 
 /**
  * 掌握键的**类型**。
  *
  * ## 为什么要有这个类型
  *
- * 库里同一个 `mastery` 表存着两种东西：词表的「已掌握」和短句的「已掌握」。
+ * 库里同一个 `mastery` 表存着**三**种东西：词表的、短句的、词组的「已掌握」。
  * 它们的 key 形状不同，但**没有任何结构性的标记**说明某一行是哪一种 ——
  * 只能靠字符串形状去猜：
  *
- *   词表  A1|about            两段
- *   短句  SENT|eslfast-1|Hi.   三段
+ *   词表  A1|about             两段
+ *   词组  PHRASE|have to       两段（前缀不同）
+ *   短句  SENT|eslfast-1|Hi.    三段
  *
  * 而旧版词表主键 `A1|arm|n.` 也是三段。于是「三段」这个判据同时命中两种
  * 完全不同含义的东西 —— 这个 bug 已经真实发生过两次（云端归一化、
@@ -47,11 +55,11 @@ import { PHRASE_LEVEL } from "./types";
  *
  * 把「这个 key 是什么」变成一次**显式判断**，所有需要区分的地方都调它，
  * 而不是各自写 `split("|").length >= 3` 或 `startsWith("SENT|")`。
- * 将来再出现第三种 key（比如「短语」独立成表），只要改这一个函数。
+ * 将来再出现第四种 key，只要改这一个函数。
  *
  * @see `keyKind()` 是唯一的判断入口。
  */
-export type KeyKind = "word" | "sentence";
+export type KeyKind = "word" | "sentence" | "phrase";
 
 /**
  * 短句主键前缀，与 `lib/sentences.ts` 的 `sentenceKey()` 同一口径。
@@ -69,12 +77,26 @@ export const SENTENCE_KEY_PREFIX = "SENT|";
  * 反复复发的原因。
  */
 export function keyKind(key: string): KeyKind {
-  return key.startsWith(SENTENCE_KEY_PREFIX) ? "sentence" : "word";
+  if (key.startsWith(SENTENCE_KEY_PREFIX)) return "sentence";
+  if (key.startsWith(PHRASE_KEY_PREFIX)) return "phrase";
+  return "word";
 }
 
 /** 是不是短句的键（`keyKind` 的便捷包装） */
 export function isSentenceKey(key: string): boolean {
   return keyKind(key) === "sentence";
+}
+
+/**
+ * 是不是词组的键。
+ *
+ * 这一层是 2026-12 加进来的：词组从「词表里的短语栏」搬成独立一栏之后，
+ * 它有了自己的 5000 多条进度。凡是要「按栏统计 / 按栏清空」的地方都得能
+ * 把它认出来 —— 早先 `/^[A-Z][12]\|/` 之外的全算 word，于是词组会被算进
+ * 「词表已掌握 N 个」，而分母是 4944 个单词。
+ */
+export function isPhraseKey(key: string): boolean {
+  return keyKind(key) === "phrase";
 }
 
 /**
@@ -96,8 +118,17 @@ const WORD_FIX: Record<string, string> = {
   "one number/": "one",
 };
 
-/** 含空格且不含逗号 = 短语；`a, an` 是冠词两个书写变体，不算 */
-function isPhrase(word: string): boolean {
+/**
+ * 含空格且不含逗号 = 多词条目；`a, an` 是冠词两个书写变体，不算。
+ *
+ * ## 它现在只服务旧 key，不再描述词表
+ *
+ * 这个词表里已经一条多词条目都没有了（见 `lib/words.ts` 的 `buildKeys`），
+ * 所以这个函数**不该再被用来判断「当前数据长什么样」**。它唯一的用途是
+ * 读旧 key：`A1|have to|modal v.` 这种四段旧格式里，单词部分带空格就是
+ * 当年那条短语栏的，换算出 `PHRASE|have to` —— 正好是词组栏现在的主键。
+ */
+function isMultiword(word: string): boolean {
   return word.includes(" ") && !word.includes(",");
 }
 
@@ -117,8 +148,9 @@ function isPhrase(word: string): boolean {
  *
  * 这个唯一值就是 `preferredBucket()` 的返回值（与 merge-words.py 的
  * 「取最低等级」一致）。`migrateKey` 拿不到词表，所以这里用同样的规则：
- * 短语 → PHRASE，其余保持原等级 —— 但这只在「调用方保证一行的等级就是
- * 该词的最低等级」时成立。跨等级的多行由 `migrateKeys` 先聚组再收敛。
+ * 多词条目 → PHRASE（词组栏），其余保持原等级 —— 但这只在「调用方保证
+ * 一行的等级就是该词的最低等级」时成立。跨等级的多行由 `migrateKeys`
+ * 先聚组再收敛。
  */
 export function migrateKey(oldKey: string): string {
   /*
@@ -142,7 +174,7 @@ export function migrateKey(oldKey: string): string {
   const word = WORD_FIX[rawWord] ?? rawWord;
   if (!word) return oldKey;
 
-  return `${isPhrase(word) ? PHRASE_LEVEL : level}|${word}`;
+  return `${isMultiword(word) ? PHRASE_BUCKET : level}|${word}`;
 }
 
 /** 旧 key 拆出来的 (板块, 单词)；不是旧格式则 null */
@@ -217,7 +249,7 @@ export function buildBucketMap(oldKeys: Iterable<string>): Map<string, string> {
     const parsed = splitOldKey(key);
     if (!parsed) continue;
     const { level, word } = parsed;
-    const bucket = isPhrase(word) ? PHRASE_LEVEL : level;
+    const bucket = isMultiword(word) ? PHRASE_BUCKET : level;
     const prev = best.get(word);
     if (prev === undefined || rank(bucket) < rank(prev)) best.set(word, bucket);
   }

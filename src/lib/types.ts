@@ -4,29 +4,33 @@ export const LEVELS = ["A1", "A2", "B1", "B2", "C1"] as const;
 export type Level = (typeof LEVELS)[number];
 
 /**
- * 短语栏。
+ * 词表板块 = 五个 CEFR 等级，只有这五个。
  *
- * `have to` / `according to` / `ice cream` 这类组合词不属于任何 CEFR 等级：
- * 混在 A1 里会让「A1 有 898 个单词」和「A1 已掌握 12/898」都对不上，
- * 而且它们是「整块记」的东西，学习节奏和单词也不一样。
- * 所以单独一栏，主键里 level 记作 PHRASE。
+ * ## 这里曾经有第六个板块 `PHRASE`
+ *
+ * 旧版把 `have to` / `according to` / `ice cream` 这类含空格的多词条目
+ * 从词表里挑出来单列成一栏，主键 `PHRASE|have to`。那是个补丁：
+ * 词条本来就不该含空格，靠 `word.includes(" ")` 事后分流，等于承认源数据里
+ * 混着不属于词表的东西。
+ *
+ * 2026-12 起它们全部迁进了真正的词组栏（`lib/phrases.ts`），词表里
+ * 一条多词条目都没有了。所以这个板块常量一起删掉 —— 留着它就是留一个
+ * 永远为空的分栏，界面上还会多一个点了没内容的「短语」按钮。
+ *
+ * **旧主键不用迁移**：`PHRASE|have to` 现在正是词组的合法主键，
+ * 已经标过掌握的那 11 条原样生效（见 `lib/phrases.ts` 的 `phraseKey`）。
  */
-export const PHRASE_LEVEL = "PHRASE" as const;
-export type PseudoLevel = typeof PHRASE_LEVEL;
-
-/** 词条真正能落的位置：五个等级 + 短语栏 */
-export type Bucket = Level | PseudoLevel;
-/** 板块筛选能选的范围：字母序在前，短语排在最后 */
-export const BUCKETS = [...LEVELS, PHRASE_LEVEL] as const;
+export type Bucket = Level;
+/** 板块筛选能选的范围：五个等级 + 全部 */
+export const BUCKETS = LEVELS;
 
 export type LevelFilter = Bucket | "ALL";
 
 /**
  * 板块的中文显示名。
  *
- * A1–C1 直接用代号（那是官方等级名，用户认得），只有 PHRASE 是内部代号、
- * 必须换成「短语」—— 界面上曾经直接印出 `PHRASE 已掌握 0 / 9`，像没做完的半成品。
- * 显示名集中在这里，进度条、筛选按钮、空态文案共用，不各写一份。
+ * A1–C1 直接用代号（那是官方等级名，用户认得）。显示名集中在这里，
+ * 进度条、筛选按钮、空态文案共用，不各写一份。
  */
 export const BUCKET_LABELS: Record<LevelFilter, string> = {
   A1: "A1",
@@ -34,7 +38,6 @@ export const BUCKET_LABELS: Record<LevelFilter, string> = {
   B1: "B1",
   B2: "B2",
   C1: "C1",
-  PHRASE: "短语",
   ALL: "全库",
 };
 
@@ -49,7 +52,7 @@ export function isLevelFilter(value: unknown): value is LevelFilter {
   );
 }
 
-/** 只认五个词汇等级（加载分包、算学习进度时用，短语栏不走这条路径） */
+/** 只认五个词汇等级（加载分包、算学习进度时用；词组栏不走这条路径） */
 export function isLevel(value: unknown): value is Level {
   return typeof value === "string" && (LEVELS as readonly string[]).includes(value);
 }
@@ -96,7 +99,7 @@ export interface Word {
    * 旧进度由 db.ts 的 migrateLegacyKeys() 换算。
    */
   key: string;
-  /** 所属板块：A1–C1，或 PHRASE（短语栏） */
+  /** 所属板块：A1–C1（词组不在这个类型里，见 lib/phrases.ts） */
   level: Bucket;
   /**
    * 词性，原样来自源数据第二列（`n.` / `adj., v.(B2)`）。
@@ -136,12 +139,23 @@ export const DEFAULT_PREFS: Prefs = {
   defaultLevel: "A1",
 };
 
-/** meta store 里真正还在用的三把键 */
+/** meta store 里真正还在用的四把键 */
 export interface MetaState {
   /** 旧 localStorage 是否已迁移 */
   migratedFromLocal: boolean;
   /** 旧主键（等级|单词|词性）是否已换算成新主键（板块|单词） */
   migratedKeys: boolean;
+  /**
+   * 短句主键从三段换成四段之后，旧的三段键是否已展开。
+   *
+   * 三段的 `SENT|分片|英文` 在「同分片内同英文不同单元」的 656 行上会撞车，
+   * 四段的 `SENT|分片|单元|英文` 才唯一。换算时把旧键展开到该分片内所有
+   * 同英文的行（用户当时标过的那一行确实标过，但无法区分是哪一行）。
+   *
+   * 与 `migratedKeys` 分开记：那是词表的主键换算，这是短句的，两件事
+   * 发生在不同版本，也可能只发生一件。
+   */
+  migratedSentenceKeys: boolean;
   prefs: Prefs;
 }
 

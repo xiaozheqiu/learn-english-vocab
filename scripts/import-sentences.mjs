@@ -27,6 +27,7 @@
 // PWA 预缓存会被单个包拖住，而用户可能只想看「银行」那几十条。
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -67,6 +68,22 @@ const MAX_ROWS = 2600;
  * `note`（「按语言功能分 28 个单元：请求、拒绝、道歉、投诉」），显示在来源
  * 筛选下面 —— 但它其实是在替标签解释标签：名字已经说了「功能会话」，
  * 那一行只是把同样的信息重复一遍，还占掉了侧栏宝贵的一行高度。
+ *
+ * ## 两个目录不在这里：它们是词组，不是句子
+ *
+ * `02_Oxford_Phrase_List`（750 条）与 `07_English_Vocabulary_in_Use`
+ * （5555 行）在 2026-12 之前被当成短句灌进来。它们没有一条是「一句话」：
+ *
+ *   - 牛津那张表是 `a lot of sth` / `It takes …` —— 带空位的词组框架，
+ *     当成句子渲染就是一行 7 个字符的英文配一行 4 个字的中文；
+ *   - VUI 三本书是 `make a decision` / `wake up` / `at the end of the day`，
+ *     清一色词组，最长 8 个词、多数只有 2–3 个。
+ *
+ * 它们现在由 `scripts/import-phrases.mjs` 单独导入到词组栏（见
+ * `src/lib/phrases.ts`）。短句这一栏因此只剩下真正的句子：33396 条。
+ *
+ * 留着空目录不报错是刻意的：语料目录还在（那是 data/sentences 的来源之一），
+ * 只是不再从它读短句。
  */
 export const GROUPS = [
   {
@@ -83,11 +100,6 @@ export const GROUPS = [
     id: "reading",
     label: "分级阅读",
     dir: "01_ESL_Fast_Reading",
-  },
-  {
-    id: "oxford",
-    label: "牛津短语",
-    dir: "02_Oxford_Phrase_List",
   },
   {
     id: "talk",
@@ -109,12 +121,56 @@ export const GROUPS = [
     label: "会话策略",
     dir: "06_Practice_Makes_Perfect",
   },
-  {
-    id: "vui",
-    label: "搭配习语",
-    dir: "07_English_Vocabulary_in_Use",
-  },
 ];
+
+/**
+ * 进了词组栏、不再当短句的语料目录。
+ *
+ * 单独列出来只为一件事：`importSentences()` 结尾那条「有 all.tsv 却没被任何组
+ * 认领」的告警。没有这份名单，这两个目录每次导入都会被自信地报成「忘了登记」，
+ * 而它们恰恰是**故意**不登记的 —— 一条永远为真的告警等于没有告警。
+ */
+export const PHRASE_DIRS = ["02_Oxford_Phrase_List", "07_English_Vocabulary_in_Use"];
+
+/**
+ * 从词组栏迁进来的短句 —— 唯一真值在 `data/phrases/extra.js` 的 `window.PXM`。
+ *
+ * ## 为什么短句栏也要读词组那边的文件
+ *
+ * 这 4 条（`Oh no!` / `Come on!` / `I don't care` / `what's more`）是
+ * 词组栏里「其实是整句」的条目：`import-phrases.mjs` 用 `SENTENCE_HEADS`
+ * 把它们挡在词组栏外，但它们在任何一份短句语料里都不存在 —— 直接从词组栏
+ * 删掉就是丢内容。
+ *
+ * 迁移清单跟着**删除的源头**走（在 `data/phrases/`），两个导入脚本读同一份：
+ * 各存一份的话，一旦不同步就会出现「词组栏删了、短句栏没加」的静默丢数据。
+ *
+ * ## 单独成一个分片，不混进任何语料组
+ *
+ * 它们不出自任何一本教材，混进 `eslfast` 或 `conv` 会让来源筛选说谎。
+ * 分成独立的 `migrated` 组，界面上是一个叫「口语短句」的来源、下辖
+ * 一个同名主题 —— 用户能明确看到「这几条是后补进来的」。
+ */
+export const MIGRATED_SRC = path.join(ROOT, "data", "phrases", "extra.js");
+
+/** 读迁移清单；文件不存在或没有 PXM 时返回空数组（不算错误） */
+function readMigrations() {
+  if (!fs.existsSync(MIGRATED_SRC)) return { unit: "", rows: [] };
+  const sandbox = { window: {} };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(MIGRATED_SRC, "utf8"), sandbox, { filename: MIGRATED_SRC });
+  const pxm = sandbox.window.PXM;
+  if (!pxm || !Array.isArray(pxm.rows)) return { unit: "", rows: [] };
+  const rows = [];
+  for (const row of pxm.rows) {
+    if (!Array.isArray(row) || row.length !== 3) continue;
+    const [en, zh, unit] = row;
+    if (typeof en !== "string" || typeof zh !== "string") continue;
+    if (!en.trim() || !zh.trim()) continue;
+    rows.push({ en: en.trim(), zh: zh.trim(), unit: String(unit ?? pxm.unit).trim() });
+  }
+  return { unit: String(pxm.unit ?? "").trim(), rows };
+}
 
 /**
  * 排序：只按「等级 → 单元首次出现顺序」，**单元内部保持原始顺序**。
@@ -360,11 +416,48 @@ export function importSentences() {
     });
   }
 
-  // 有 all.tsv 却没被任何组认领的目录：新抓了板块却忘了登记会在这里露出来
+  /*
+   * 从词组栏迁进来的短句：单独一片，不混进任何语料组。
+   *
+   * 它们不出自任何一本教材，混进 `eslfast` 或 `conv` 会让「来源」筛选说谎。
+   * 分成独立的 `migrated` 组 —— 界面上是一个叫「口语短句」的来源、
+   * 下辖一个同名主题，用户能明确看到「这几条是后补的」。
+   *
+   * 条数很少（当前 4 条），所以不走 `packByTopic` 那套分片逻辑：
+   * 直接写一片，`topics` 就是它自己的单元名。
+   */
+  const migration = readMigrations();
+  if (migration.rows.length > 0) {
+    const id = "migrated";
+    const payload = migration.rows.map((r) => [r.en, r.zh, r.unit]);
+    writeJs(path.join(OUT_DIR, `${id}.js`), id, payload);
+    manifest.push({
+      id,
+      group: "migrated",
+      label: "口语短句",
+      part: 1,
+      parts: 1,
+      count: payload.length,
+      topics: [migration.unit],
+    });
+    report.push(
+      `  ${id}: ${payload.length} 条 / 1 个主题（从词组栏迁入）, ` +
+        `${(JSON.stringify(payload).length / 1024).toFixed(1)} KB`,
+    );
+  }
+
+  /*
+   * 有 all.tsv 却没被任何组认领的目录：新抓了板块却忘了登记会在这里露出来。
+   *
+   * `PHRASE_DIRS` 要排除掉 —— 那两个目录是有 all.tsv 的，而且**故意**不进
+   * GROUPS（它们归词组栏）。不排除的话这条告警每跑一次都会响，
+   * 而「永远为真的告警」等于没有告警：真忘了登记时也没人再看它。
+   */
   const known = new Set(GROUPS.map((g) => g.dir));
+  const phrases = new Set(PHRASE_DIRS);
   const unclaimed = fs
     .readdirSync(CORPUS_ROOT)
-    .filter((name) => /^\d/.test(name) && !known.has(name))
+    .filter((name) => /^\d/.test(name) && !known.has(name) && !phrases.has(name))
     .filter((name) => fs.existsSync(path.join(CORPUS_ROOT, name, "all.tsv")));
 
   fs.writeFileSync(path.join(OUT_DIR, "manifest.json"), JSON.stringify(manifest, null, 2));

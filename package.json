@@ -4,7 +4,7 @@
   "type": "module",
   "version": "3.0.0",
   "scripts": {
-    "data": "node scripts/build-data.mjs && node scripts/build-sentences.mjs",
+    "data": "node scripts/build-data.mjs && node scripts/build-sentences.mjs && node scripts/build-phrases.mjs",
     "predev": "lsof -ti:5173 | xargs kill -9 2>/dev/null || true",
     "dev": "npm run data && vite",
     "build": "npm run data && tsc -p tsconfig.json --noEmit && vite build",
@@ -18,7 +18,8 @@
     "test:watch": "vitest",
     "test:e2e": "node e2e/run.mjs",
     "test:pwa": "node e2e/pwa-update.mjs",
-    "sentences": "node scripts/import-sentences.mjs"
+    "sentences": "node scripts/import-sentences.mjs",
+    "phrases": "node scripts/import-phrases.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.19",

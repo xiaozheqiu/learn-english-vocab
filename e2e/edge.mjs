@@ -272,15 +272,18 @@ try {
   await waitRows(wide, 20);
   const tabs = wide.locator('[role="tablist"] [role="tab"]');
   /*
-   * 三根：词表、短句、词性对照。
+   * 四根：词表、短句、词组、词性对照。
    *
-   * 短句是独立板块（`#/sentences`），与词表平级，不是词表里的一个筛选项 ——
-   * 所以它必须在 tablist 上，而不能藏在「关于」面板里。
-   * 数量钉死到 3：再多一根就是又加了板块，那需要重新想顶栏放不放得下。
+   * 短句与词组都是独立板块（`#/sentences` / `#/phrases`），与词表平级，
+   * 不是词表里的筛选项 —— 所以它们必须在 tablist 上，不能藏在「关于」面板里。
+   *
+   * 数量钉死到 4：再多一根就是又加了板块，那需要重新想顶栏放不放得下。
+   * 2026-12 从 3 改成 4，正是因为词组从短句里拆出来成了独立一栏。
    */
-  report.check("desktop.threeTabs", (await tabs.count()) === 3);
+  report.check("desktop.fourTabs", (await tabs.count()) === 4, String(await tabs.count()));
   const tabTexts = (await tabs.allTextContents()).join("|");
   report.check("desktop.hasSentenceTab", tabTexts.includes("短句"), tabTexts);
+  report.check("desktop.hasPhraseTab", tabTexts.includes("词组"), tabTexts);
   const searchVisible = await wide.locator("#word-search").isVisible();
   report.check("desktop.searchAlwaysVisible", searchVisible);
   /*

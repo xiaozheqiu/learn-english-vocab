@@ -37,11 +37,21 @@
  * 热区（热区可以溢出到行外，视觉不必跟着变高）。
  */
 .mobile-topbar-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--layout-space);
   height: 2.75rem;
   padding-inline: var(--layout-gutter);
+}
+
+/*
+ * 手机上「关于」按钮更宽（44px 触控目标）且贴边更近，指示器要再让开一点，
+ * 否则两枚会叠在一起。桌面那份在 styles.css 里（3.5rem）。
+ */
+.mobile-topbar-row > .sync-indicator {
+  inset-inline-end: calc(var(--layout-gutter) + var(--touch-target) + 0.375rem);
+  max-width: 7rem;
 }
 
 .mobile-title {
@@ -50,6 +60,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /*
+   * 右侧永久留出同步指示器那一格（约 4.5rem）。
+   *
+   * **无条件留**，不写 `:has(.sync-indicator)`：只在同步时留白，会让标题文字
+   * 区在同步开始/结束时变宽变窄，长标题跟着被截断或恢复 —— 那是另一种抖。
+   * 永久留位的代价只是标题可用宽度少 72px（标题是 2~4 个汉字），换来的是
+   * 同步状态出现时页面里一个像素都不动。
+   */
+  padding-inline-end: 4.5rem;
   color: var(--ink);
   font-size: 1.125rem;
   font-weight: 600;
@@ -88,9 +107,17 @@
   padding: 0 var(--layout-gutter) 0.375rem;
 }
 
+/*
+ * 三格：词表 / 短句 / 词组。
+ *
+ * 2026-12 从两格改成三格 —— 词组成了独立一栏。三格之后每格约 110px，
+ * tab 上的进度数字（`A1 232/894`）会被挤成省略号，这是对的：
+ * 标签先说清「这是哪一栏」，数字只是附属；挤到看不清时它自己会截断，
+ * 而截断的那一位在页面底部还有完整的一份（桌面版走侧栏那块深绿卡片）。
+ */
 .mobile-switch-track {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 0.25rem;
   padding: 0.25rem;
   border-radius: var(--radius-btn);
@@ -794,4 +821,78 @@
   margin-inline: auto;
   max-width: 42rem;
   padding: 1rem;
+}
+
+/* ── 词组页 ───────────────────────────────────────────────────── */
+
+/*
+ * 词组行：主行（词组 + 词性 + 等级）与次行（释义 · 类别）。
+ *
+ * 与词表行的差别：词表是「单词（释义）」一行、词形一行；词组是
+ * 「词组 + 词性」一行、释义与类别同行 —— 因为词组的释义平均更长
+ * （`不再；再也（不）`），和类别挤在词组那一行会把它挤断。
+ */
+.mobile-phrase {
+  padding-block: 0.625rem;
+}
+
+.mobile-phrase + .mobile-phrase {
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, var(--card));
+}
+
+/*
+ * 主行要 `display: flex` —— 词表页那一行是**行内流**（单词与释义按断行规则
+ * 自然折行），所以 `.mobile-headword-line` 本身没有 flex。词组这一行是
+ * 「词组 + 等级 + 词性」三个独立小块，行内流下它们会贴成 `a fewA1` 那样
+ * 没有间隔；flex + gap 才是对的。
+ */
+.mobile-phrase .mobile-headword-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.mobile-phrase .mobile-headword-line .phrase-headword {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-phrase .phrase-headword {
+  font-size: 1.0625rem;
+}
+
+/* 次行：释义 + 类别，左对齐、超出省略 */
+.mobile-phrase-sub {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  min-width: 0;
+  margin-top: 0.125rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.mobile-phrase-sub .gloss {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-phrase-sub .phrase-kind {
+  flex-shrink: 0;
+}
+
+.mobile-phrase[data-mastered="true"] .phrase-headword {
+  color: var(--ink-mute);
+}
+
+.mobile-phrase[data-mastered="true"] .gloss,
+.mobile-phrase[data-mastered="true"] .pos,
+.mobile-phrase[data-mastered="true"] .phrase-kind {
+  opacity: 0.6;
 }

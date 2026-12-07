@@ -1,10 +1,19 @@
 /** hash 路由（§3：GitHub Pages 无需 404 兜底，保持零依赖） */
 
-export type Route = "list" | "sentences" | "guide";
+/**
+ * 四条路由。
+ *
+ * `phrases` 是 2026-12 加的第三栏：词组从短句里拆出来之后，它有了自己的
+ * 页面。加在这里而不是做成短句页的第二个 tab，因为两者的筛选维度完全不同
+ * （短句按来源 / 主题 / 单元，词组按类别 / 等级），合在一页只会让两边
+ * 各写一段 `if (kind === "phrase")`。
+ */
+export type Route = "list" | "sentences" | "phrases" | "guide";
 
 const PATHS: Record<Route, string> = {
   list: "#/",
   sentences: "#/sentences",
+  phrases: "#/phrases",
   guide: "#/guide",
 };
 
@@ -25,6 +34,8 @@ export function parseRoute(hash: string): Route {
       return "guide";
     case "sentences":
       return "sentences";
+    case "phrases":
+      return "phrases";
     default:
       return "list";
   }

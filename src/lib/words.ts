@@ -1,28 +1,15 @@
 /** 词表加载、主键生成（§6 lib/words.ts） */
 import { type Bucket, type RawRow, type Word } from "./types";
-import { BUCKETS, PHRASE_LEVEL } from "./types";
+import { BUCKETS } from "./types";
 
 /*
- * 缓存按「板块」分片，六片：五个词汇等级 + 短语栏。
+ * 缓存按「板块」分片，五片：A1–C1。
  *
- * 短语栏不参与「等级加载」那套逻辑（它没有 CEFR 等级，也没有分包顺序要求），
- * 但对缓存来说就是又一片 JSON，用同一套机制最省事。
+ * 曾经是六片（多一个短语栏）。短语迁进词组栏之后这里只剩等级 ——
+ * 而「一个板块 = 一个 CEFR 等级」这件事现在是结构性的，不再有例外：
+ * 加载、算进度、切筛选都只看 level，没有一处要问「这一片是不是短语」。
  */
 const cache = new Map<Bucket, Word[]>();
-
-/**
- * 短语判定：含空格、且不含逗号。
- *
- * `have to` / `according to` / `ice cream` 是短语；`a, an` 含空格但含逗号，
- * 它是冠词 a 与 an 两个书写变体并列，不是短语。连字符词（`T-shirt`）不含
- * 空格，仍是单词。
- *
- * 规则放在这里而不是在数据里加字段：数据多存一个 kind 就多一份要跟着改的真值，
- * 而这条判定是纯函数，两边（这里与 scripts/merge-words.py）用同一条规则即可。
- */
-export function isPhrase(word: string): boolean {
-  return word.includes(" ") && !word.includes(",");
-}
 
 /**
  * 词条主键：`等级|单词`。
@@ -30,8 +17,15 @@ export function isPhrase(word: string): boolean {
  * 一个单词只有一行。旧规则是 `等级|单词|词性[|序号]`，同一个词会按词性
  * 占 2~4 行，既是「重复感」的来源，也让掌握粒度莫名其妙。
  *
- * 短语不参与等级：它们的 level 记作 `PHRASE`，主键随之是 `PHRASE|have to`。
- * 这样短语有独立的一栏，不会挤进 A1 把 A1 的进度分母撑大。
+ * ## 曾经在这里做过「短语分流」
+ *
+ * 旧版有 `isPhrase(word)`（含空格且不含逗号）把 `have to` / `ice cream`
+ * 这类多词条目挑出来，主键改成 `PHRASE|have to`、板块改成 PHRASE。
+ *
+ * 那段代码已经删了，因为**前提消失了**：2026-12 起 `data/A1..C1.js` 里
+ * 一条含空格的词条都没有（全部 11 条迁进 `data/phrases/`），所以分流函数
+ * 永远返回 false —— 一个永远为假的判断留在构建路径上，比没有它更危险：
+ * 下一个人会以为词表里可能还有多词条目。删掉它，这件事就由数据本身保证。
  *
  * 老进度由 migrateLegacyKeys() 负责换算，不靠这里兼容旧格式。
  */
@@ -39,9 +33,8 @@ export function buildKeys(level: Bucket, rows: readonly RawRow[]): Word[] {
   return rows.map<Word>((r) => {
     const word = String(r[0] ?? "").trim();
     return {
-      // 短语一律落在 PHRASE 栏，即使调用方按 A1 传进来
-      key: `${isPhrase(word) ? PHRASE_LEVEL : level}|${word}`,
-      level: isPhrase(word) ? PHRASE_LEVEL : level,
+      key: `${level}|${word}`,
+      level,
       word,
       familySize: Number(r[1]) || 0,
       gloss: String(r[2] ?? "").trim(),

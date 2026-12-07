@@ -79,6 +79,32 @@ function listSourceIds() {
     .sort();
 }
 
+/**
+ * 读回产物（测试用：断言三栏边界）。
+ *
+ * 读不出来就抛，不返回空数组 —— 空数组会让「边界干净」的断言假通过。
+ * 与 `build-data.mjs` 的 `readBuiltRows()`、`build-phrases.mjs` 的
+ * `readBuiltPhrases()` 同一个取向。
+ *
+ * 返回 `{ manifest, chunks }`：`chunks` 是 `id → [[英文, 中文, 单元], …]`。
+ */
+export function readBuiltSentences() {
+  const manifestFile = path.join(OUT_DIR, "manifest.json");
+  if (!fs.existsSync(manifestFile)) throw new Error(`${manifestFile} 不存在`);
+  const manifest = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
+  if (!Array.isArray(manifest) || manifest.length === 0) {
+    throw new Error(`${manifestFile} 不是非空数组`);
+  }
+  const chunks = {};
+  for (const chunk of manifest) {
+    const file = path.join(OUT_DIR, `${chunk.id}.json`);
+    const rows = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!Array.isArray(rows)) throw new Error(`${file} 不是数组`);
+    chunks[chunk.id] = rows;
+  }
+  return { manifest, chunks };
+}
+
 export function buildSentences({ force = false } = {}) {
   const ids = listSourceIds();
   if (ids.length === 0) {

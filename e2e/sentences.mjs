@@ -149,9 +149,9 @@ async function run() {
     const wordRows = await page.locator('li[data-key]:not([data-key*="SENT|"])').count();
     report.check("route.noWordRows", wordRows === 0, `词表行 ${wordRows}`);
 
-    // 桌面顶栏三根页签：词表 / 短句 / 词性对照
+    // 桌面顶栏四根页签：词表 / 短句 / 词组 / 词性对照
     const tabs = await page.locator('[role="tablist"] [role="tab"]').allTextContents();
-    report.check("route.tabCount", tabs.length === 3, tabs.join("|"));
+    report.check("route.tabCount", tabs.length === 4, tabs.join("|"));
     report.check(
       "route.hasSentenceTab",
       tabs.some((t) => t.includes("短句")),
@@ -232,7 +232,7 @@ async function run() {
     });
 
     // 换一个来源组：换组会自动落到该组第一个主题，条数是**主题级**的新值
-    await pickFacet(page, "sentence-filter-group", "牛津短语");
+    await pickFacet(page, "sentence-filter-group", "英语900句");
     await page.locator('[data-testid="sentence-filter-done"]').click();
     await waitDialogClosed(page);
 
@@ -248,10 +248,14 @@ async function run() {
     report.check("filter.byGroup", groupTotal > 0, `${firstTotal}→${groupTotal}`);
 
     /*
-     * 牛津短语组一共 750 条、5 个主题。换组后落到第一个主题（A1 199 条），
-     * 所以条数必须 ≤ 750 且不等于整组 —— 后者正是「又变成按组加载」的信号。
+     * 英语900句一共 900 条、6 个主题（Book 1–6，各 150 条）。换组后落到
+     * 第一个主题，所以条数必须 ≤ 900 且不等于整组 —— 后者正是「又变成
+     * 按组加载」的信号。
+     *
+     * 这里原来用的是「牛津短语」组：它已经随词组栏一起从短句里撤掉了
+     * （750 条词组归 #/phrases），换成一个仍然存在的来源组。
      */
-    report.check("filter.groupSize", groupTotal <= 750, String(groupTotal));
+    report.check("filter.groupSize", groupTotal <= 900, String(groupTotal));
     await closePage(page);
   }
 
@@ -259,7 +263,7 @@ async function run() {
    * ── 5. 关键字搜索已删除 ────────────────────────────────────────
    *
    * 它不只是「用不上」：搜索必须跨全库才答得准，而短句按主题分片加载 ——
-   * 它是唯一还能把 34 片 / 39701 条全拉下来的路径，直接推翻「界面上最大
+   * 它是唯一还能把 30 片 / 33396 条全拉下来的路径，直接推翻「界面上最大
    * 加载量就是一个主题那一片」这条约束。筛选能到「来源 → 主题 → 单元」，
    * 最深的单元只有十几条，够用了。
    *
@@ -365,7 +369,7 @@ async function run() {
      * 这条断言钉住的是「加载上限」这个设计决定：
      *
      * 界面上能选到的最深一层是单元，而**加载单位是主题**。所以任何一次
-     * 交互之后的条数都必须远小于整库（39701），否则就等于又把全量拉回来了。
+     * 交互之后的条数都必须远小于整库（33396），否则就等于又把全量拉回来了。
      *
      * 曾经「全部来源」是唯一能到全量的入口（首屏也因此下过 43MB）。
      * 现在它从界面上消失了 —— 下面这条查的就是「它真的没了」。
@@ -549,7 +553,7 @@ async function run() {
 
     // 点来源组：行立刻换、条数立刻收敛，不需要确认
     const allTotal = await totalOf(page);
-    await pickFacet(page, "sentence-filter-group", "牛津短语");
+    await pickFacet(page, "sentence-filter-group", "英语900句");
     await until(
       page,
       async () => {
@@ -561,7 +565,7 @@ async function run() {
     const groupTotal = await totalOf(page);
     report.check(
       "desktop.groupAppliesImmediately",
-      groupTotal > 0 && groupTotal <= 750,
+      groupTotal > 0 && groupTotal <= 900,
       `${allTotal}→${groupTotal}`,
     );
 

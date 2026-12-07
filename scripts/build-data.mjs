@@ -51,26 +51,19 @@ export const LEVELS = ["A1", "A2", "B1", "B2", "C1"];
 export const FAMILIES_SRC = path.join(ROOT, "data", "oxford", "word-families.json");
 
 /**
- * 短语单独一栏（`have to` / `according to` / `ice cream`）。
+ * 产物要写的等级：**只有**五个 CEFR 等级。
  *
- * 它们是「组合词」，不是某个等级里的单词：混在 A1 里会把 A1 的进度分母撑大，
- * 也会让「A1 已掌握 12/894」这种数字对不上「A1 到底有多少个单词」。
- * 拆出来之后 A1–C1 只剩单词，短语自己一栏。
- */
-export const PHRASE_LEVEL = "PHRASE";
-
-/** 产物要写的等级：五个词汇等级 + 短语栏 */
-export const BUCKETS = [...LEVELS, PHRASE_LEVEL];
-
-/**
- * 短语判定，与 src/lib/words.ts 的 isPhrase 同一条规则。
+ * ## 这里曾经有第六个板块
  *
- * 含空格、且不含逗号：`a, an` 含空格但含逗号，是冠词两个书写变体并列，不是短语；
- * 连字符词（`T-shirt`）不含空格，仍是单词。
+ * 旧版会按「含空格且不含逗号」把多词条目挑出来单写一个 `PHRASE.json`。
+ * 2026-12 起 `data/A1..C1.js` 里一条多词条目都没有了（那 11 条迁到了
+ * `data/phrases/`），分流函数永远返回 false —— 一个永远为假的分支留在
+ * 构建路径上，比没有它更危险：下一个人会以为词表里可能还有多词条目。
+ *
+ * 所以分流删掉、`PHRASE` 这个板块也一起删掉。词表现在是纯粹的五个等级，
+ * 「一个板块 = 一个 CEFR 等级」不再有例外。
  */
-export function isPhrase(word) {
-  return String(word).includes(" ") && !String(word).includes(",");
-}
+export const BUCKETS = LEVELS;
 
 /**
  * 词表产物每行的列数：[单词, 词形数, 中文释义, 词性]。
@@ -204,16 +197,15 @@ export function buildData({ force = false } = {}) {
     if (!Array.isArray(rows)) throw new Error(`${src} 里没有 window.OX.${L}`);
 
     srcStats.push({ level: L, src, mtimeMs: fs.statSync(src).mtimeMs, count: rows.length });
-    for (const row of rows) {
-      const bucket = isPhrase(row[0]) ? PHRASE_LEVEL : L;
-      buckets.get(bucket).push(toRow(row));
-    }
+    for (const row of rows) buckets.get(L).push(toRow(row));
   }
 
   /*
-   * 产物的新鲜度看的是「全部源文件里最新的那个 mtime」，不是各自对应的源文件：
-   * 改了 A1.js 里的短语，PHRASE.json 也得跟着重写，而 PHRASE.json 没有
-   * 自己的源文件。词族源也算进来 —— 它单独更新时，产物里的词形数要跟着变。
+   * 产物的新鲜度看的是「全部源文件里最新的那个 mtime」，不是各自对应的源文件。
+   *
+   * 分流删掉之后按说是可以「只重建改过的那一级」，但不是：
+   * 词族源（`data/oxford/word-families.json`）不属于任何一个等级，
+   * 它一变，五份产物里的词形数全都要跟着变。所以仍然统一取最新 mtime。
    */
   let familySource = {};
   try {
@@ -272,7 +264,7 @@ export function buildData({ force = false } = {}) {
 
     /*
      * 词族分包（见 FAMILIES_SRC）。按板块切：必须在词表分完桶之后才切，
-     * 因为一个词落哪一栏由词表决定（短语归 PHRASE），词族源里没有这个信息。
+     * 因为一个词落哪一栏由词表决定，而词族源里没有板块这个信息。
      *
      * 只写「有词形可列」的词：4955 个词条里有约 1100 个既无屈折也无派生
      * （a, an / about / afraid 这类虚词与不可数词），把它们写成空对象只是让

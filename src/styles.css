@@ -299,6 +299,68 @@
     font-size: 0.75rem;
   }
 
+  /*
+   * 顶栏的同步状态（两个壳共用）。
+   *
+   * 关键只有一条：**绝对定位、不占布局**。它出现在顶栏右侧、压在「关于」
+   * 按钮左边，出现与消失都不会改变任何元素的尺寸或位置 —— 这是「不要页面
+   * 抖动」的全部技术内容。剩下的都是让它在一段 13px 的文字里读起来安静：
+   * 小字号、极淡胶囊底、没有边框。
+   *
+   * 为什么是胶囊而不是纯文字：它悬在顶栏的空白区上，纯文字会和页签、
+   * 数字混在一起；一层几乎看不见的底色把它标成「临时状态」而不是「导航」。
+   */
+  .sync-indicator {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: 3.5rem;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    max-width: 9rem;
+    padding: 0.1rem 0.45rem;
+    transform: translateY(-50%);
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--brand-wash) 80%, transparent);
+    color: var(--brand-ink);
+    font: inherit;
+    font-size: 0.6875rem;
+    line-height: 1.5;
+    white-space: nowrap;
+    cursor: default;
+    pointer-events: none;
+  }
+
+  .sync-indicator > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /*
+   * 失败态例外：它是可点的（去看原因），所以恢复指针事件与光标。
+   * 颜色用 `--danger` 而不是 `--due`：这是「没成」不是「待处理」。
+   */
+  .sync-indicator-failed {
+    background: var(--danger-wash);
+    color: var(--danger);
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .sync-indicator-failed:hover {
+    background: color-mix(in srgb, var(--danger-wash) 70%, var(--danger));
+    color: var(--card);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    /* 转圈本身是动效；减弱动效偏好下换成静态图标，状态仍然看得懂 */
+    .sync-indicator svg {
+      animation: none;
+    }
+  }
+
   /* 筛选面板里的分组标题与选项按钮：两端语义一致，尺寸各自定义 */
   .filter-group-title {
     color: var(--ink);
@@ -615,4 +677,79 @@
 .facet-select-item-check svg {
   width: 0.875rem;
   height: 0.875rem;
+}
+
+/* ── 词组：两个壳共用的那几块 ──────────────────────────────────── */
+/*
+ * 为什么放在这里而不是 desktop.css / mobile.css：那两个文件按壳分开写，
+ * 但 `.phrase-kind` 与 `.phrase-level` 是**行内内容**的样式 —— 两个壳都渲染
+ * 同样的两个标签，尺寸也一样（它们是「这条属于哪一类 / 哪一级」的注解，
+ * 不随屏幕宽度变大变小）。放在壳文件里会让其中一个白读一遍别人的样式。
+ */
+/* 等级尾标 */
+.phrase-level {
+  flex-shrink: 0;
+  color: var(--ink-mute);
+  font-size: 0.625rem;
+  letter-spacing: 0.02em;
+}
+
+.phrase-level[data-level="none"] {
+  opacity: 0.5;
+}
+
+/*
+ * 类别标签。
+ *
+ * 五个类别共用一种外观，只靠文字区分 —— 不给它们各配一个颜色。
+ * 理由：颜色会把「类别」变成这一页最抢眼的维度，而它其实只是
+ * 「这条属于哪一类」的附加信息；真正的操作对象是词组本身。
+ *
+ * `pattern` 多一个「填空」小标：那五个类别里只有它需要提示用法。
+ */
+.phrase-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--line) 55%, var(--card));
+  color: var(--ink-soft);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.phrase-kind-note {
+  color: var(--ink-mute);
+  font-size: 0.625rem;
+}
+
+/**
+ * 例句。
+ *
+ * 只给 47% 的行渲染（短语动词与习语带、牛津与搭配不带，见 `PhraseExample`）。
+ * 两项取向与「释义」有意不同：
+ *
+ * - **英文原样，不翻译。** 例句的用处是「看到这个词在句子里怎么站」，
+ *   看懂大概意思就够了；配中文译文会让它变成第二行释义，也占掉一倍的版面。
+ * - **颜色比释义再淡一档。** 它是这一行的补充信息，不该和「这条是什么」
+ *   争视觉重量；用衬线体是因为它是一整句英文，与词组的字体家族一致。
+ *
+ * 单行省略而不是折行：折行的例句会把每个条目撑成一高一矮的参差行，
+ * 而列表是靠对齐来扫的。用户要读全句可以点词组外链去词典看。
+ */
+.phrase-example {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  margin-top: 0.125rem;
+  color: var(--ink-mute);
+  font-family: var(--font-serif);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

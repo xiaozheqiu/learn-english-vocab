@@ -147,8 +147,13 @@ function AppShell() {
       const mod = await loadCloudClient();
       const error = await mod.signInWithPassword(password);
       if (error) return error;
-      // 登录成功立刻触发双向同步（拉云端 + 回写本地差异）
-      await store.syncCloud();
+      /*
+       * 登录成功立刻触发双向同步（拉云端 + 回写本地差异）。
+       *
+       * `force`：这是用户明确要的结果，不能被「刚同步过、没待推」那道静默闸挡住 ——
+       * 否则登录完看到的是上一轮的结论，而此刻云端多了一整份别人的进度。
+       */
+      await store.syncCloud({ force: true });
       return null;
     },
     [store],

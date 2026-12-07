@@ -307,9 +307,14 @@ describe("板块进度", () => {
 });
 
 describe("板块显示名", () => {
-  it("短语用中文，其余等级用代号", () => {
-    expect(bucketLabel("PHRASE")).toBe("短语");
-    expect(bucketLabel("A2")).toBe("A2");
+  /*
+   * 短语栏已经撤掉（词组搬进 #/phrases），这里只剩等级 + 全库。
+   * 保留这条测试是为了守住「显示名只有一处定义」——它曾经印出过
+   * `PHRASE 已掌握 0 / 9` 这种内部代号，所以每个值都要有一条断言。
+   */
+  it("五个等级用代号，全部用中文", () => {
+    expect(bucketLabel("A1")).toBe("A1");
+    expect(bucketLabel("C1")).toBe("C1");
     expect(bucketLabel("ALL")).toBe("全库");
   });
 });

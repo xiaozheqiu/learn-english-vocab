@@ -23,14 +23,20 @@ describe("词条主键", () => {
     expect(a).not.toBe(b);
   });
 
-  it("短语落在独立的 PHRASE 栏，不吃传入的等级", () => {
+  /*
+   * 「多词条目落 PHRASE 栏」这条规则已删除：源数据里没有多词条目了。
+   * 现在的主键只由调用方给的板块决定，不做二次分流。
+   * 这条测试守住那个**简化本身** —— 万一有人把 isPhrase 分流加回来，
+   * 它会立刻发现 `have to` 又跑到 PHRASE 去了。
+   */
+  it("主键只由传入的板块决定，不再按空格分流", () => {
     const rows: RawRow[] = [["have to", 0, "必须；不得不"]];
     const word = buildKeys("A1", rows)[0]!;
-    expect(word.key).toBe("PHRASE|have to");
-    expect(word.level).toBe("PHRASE");
+    expect(word.key).toBe("A1|have to");
+    expect(word.level).toBe("A1");
   });
 
-  it("含空格但含逗号的 a, an 不算短语", () => {
+  it("含空格但含逗号的 a, an 是词表条目", () => {
     const word = buildKeys("A1", [["a, an", 0, "一个；一名"]])[0]!;
     expect(word.key).toBe("A1|a, an");
     expect(word.level).toBe("A1");

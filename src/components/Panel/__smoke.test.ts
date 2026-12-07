@@ -20,7 +20,15 @@ describe("关于分区（§2.3）", () => {
     const html = render(createElement(AboutSection, { onOpenGuide: () => {} }));
     // 版本号来自构建时注入，不写死字面量 —— 否则每次发版都要改测试
     expect(html).toContain(`v${APP_VERSION}`);
-    expect(html).toContain("4955");
+    /*
+     * 三个数分别对应三栏的规模。这里断言的是「三栏都存在」这件事，
+     * 而不是某一个具体数字 —— 数字会随数据更新变，而 4955 那个旧值
+     * 恰恰是「词表里还混着 11 条短语」时的口径。
+     */
+    expect(html).toContain("单词");
+    expect(html).toContain("短句");
+    expect(html).toContain("词组");
+    expect(html).toContain("类别");
     expect(html).toContain("本机浏览器");
   });
 

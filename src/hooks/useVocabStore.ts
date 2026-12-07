@@ -11,11 +11,13 @@ import {
   loadSnapshot,
   migrateLegacy,
   migrateMasteryKeys,
+  migrateSentenceKeys,
   pendingMigrations,
   probeStorage,
   saveMastery,
   savePrefs as dbSavePrefs,
 } from "@/lib/db";
+import { buildSentenceUnitIndex } from "@/lib/sentences";
 import {
   cachedAll,
   isLoaded,
@@ -33,7 +35,8 @@ import {
   sameMastery,
   type CloudState,
 } from "@/lib/cloud";
-import { clearPending, enqueuePending, readPending } from "@/lib/pendingPush";
+import { clearPending, enqueuePending, pendingCount, readPending } from "@/lib/pendingPush";
+import { decideSync } from "@/lib/syncPolicy";
 import {
   BUCKETS,
   DEFAULT_PREFS,
@@ -44,6 +47,27 @@ import {
   type Prefs,
   type Word,
 } from "@/lib/types";
+
+export interface SyncOptions {
+  /**
+   * 绕过「没待推就不拉」与静默窗口。
+   *
+   * 用于用户明确要求对齐的时刻：登录成功、点开关于想确认状态。
+   */
+  force?: boolean;
+}
+
+/**
+ * 顶栏转圈的延时。
+ *
+ * 400ms 是「快到这个程度就不值得告知」的分界线：本地到 Supabase 通常在
+ * 200~600ms，一半以上的同步会在这个阈值内结束、根本不亮灯。慢网络下拖过
+ * 400ms 的，用户确实需要知道它在干活，那时才出现 —— 而它是绝对定位的，
+ * 出现不挤动任何东西。
+ */
+const SYNC_INDICATOR_DELAY = 400;
+/** 失败的统一说法：只对「多设备」负责，不吓唬用户，也不甩技术细节。 */
+const SYNC_FAILED_MESSAGE = "同步失败，本地进度未受影响";
 
 export interface VocabStore {
   ready: boolean;
@@ -74,10 +98,22 @@ export interface VocabStore {
   familiesLoading: boolean;
   toggleMastery: (keys: readonly string[], mastered: boolean) => Promise<void>;
   setPrefs: (patch: Partial<Prefs>) => Promise<void>;
-  /** 手动再对齐一次（关于页的按钮）；登录态变化后也用它 */
-  syncCloud: () => Promise<void>;
+  /**
+   * 手动再对齐一次（关于页的按钮）；登录态变化后也用它。
+   *
+   * `force` 绕过静默窗口与「没待推就不拉」这两道闸 —— 登录成功、
+   * 用户明确要求对齐时，不该被「刚同步过」挡掉。
+   */
+  syncCloud: (options?: SyncOptions) => Promise<void>;
   /** 云端同步失败的原因，成功或未启用时为空串 */
   cloudError: string;
+  /**
+   * 顶栏那个转圈要不要亮。
+   *
+   * 与 `cloud` 分开：`cloud` 是机器状态（`syncing` 立刻置位，给「关于」面板
+   * 读），而这个布尔值带 400ms 延时，短同步在用户眼里等于没发生。
+   */
+  syncBusy: boolean;
 }
 
 export function useVocabStore(): VocabStore {
@@ -127,7 +163,45 @@ export function useVocabStore(): VocabStore {
    * `aliveRef` 让组件卸载后回来的响应不再 setState。
    */
   const aliveRef = useRef(true);
-  const syncRef = useRef<() => Promise<void>>(async () => undefined);
+  /** 同步主体；参数见 SyncOptions */
+  const syncRef = useRef<(options?: SyncOptions) => Promise<void>>(async () => undefined);
+  /**
+   * 一次同步在飞时，后来的调用一律不叠第二次。
+   *
+   * 不叠的理由不是省流量，是**正确性**：两次全量合并同时跑，后一次读的还是
+   * 同一份旧快照，回写的结果可能比前一次更旧，云端被反复翻面。而且界面会
+   * 出现「同步中 → 已对齐 → 同步中」这种自己打自己的状态跳变。
+   *
+   * 被挡掉的**显式**请求不能就这么丢了（典型场景：启动同步还在飞，用户此时
+   * 登录成功），所以记一笔，本轮结束时再跑一次。
+   */
+  const inFlightRef = useRef(false);
+  const rerunRef = useRef<{ force: boolean } | null>(null);
+  /** 上一次完整同步成功的时刻；0 = 从没成功过 */
+  const lastOkAtRef = useRef(0);
+  /**
+   * 界面上的「同步中」是否该亮。
+   *
+   * 与 `cloud` 状态分开：`cloud` 是给「关于」面板看的机器状态（`syncing`
+   * 立刻置位，面板里那行字本来就没人盯着），而这个布尔值决定顶栏那个转圈
+   * 要不要出现 —— 它带 400ms 延时，短同步在用户眼里等于没发生。
+   */
+  const [syncBusy, setSyncBusy] = useState(false);
+  const busyTimerRef = useRef<number | null>(null);
+  const showBusy = useCallback(() => {
+    if (busyTimerRef.current !== null) window.clearTimeout(busyTimerRef.current);
+    busyTimerRef.current = window.setTimeout(() => {
+      busyTimerRef.current = null;
+      if (aliveRef.current) setSyncBusy(true);
+    }, SYNC_INDICATOR_DELAY);
+  }, []);
+  const hideBusy = useCallback(() => {
+    if (busyTimerRef.current !== null) {
+      window.clearTimeout(busyTimerRef.current);
+      busyTimerRef.current = null;
+    }
+    setSyncBusy(false);
+  }, []);
   /**
    * 「单词 → 板块」的权威对照，迁移时建一次，云端归一化复用它。
    *
@@ -136,10 +210,23 @@ export function useVocabStore(): VocabStore {
    */
   const bucketsRef = useRef<ReadonlyMap<string, string>>(new Map());
 
-  syncRef.current = async () => {
+  /**
+   * 真正干活的那一段：拉全量 → 合并 → 回写差异。
+   *
+   * 它**不做**任何「该不该跑」的判断，也不管并发 —— 那些在下面的
+   * `syncRef.current` 里。分开是因为判断逻辑要能被测试覆盖（`syncPolicy.ts`
+   * 是纯函数），而这一段永远碰网络，测不了。
+   */
+  const performSync = async () => {
     if (!cloudEnabled) return;
     setCloud((state) => (state === "disabled" ? state : "syncing"));
-    setCloudError("");
+    /*
+     * 这里**不清** `cloudError`。
+     *
+     * 清了会出现「红胶囊 → 空 → 400ms 后变同步中」：一次重试的开头先把自己
+     * 擦干净，用户看到的是提示闪了一下又回来，而这正是要消灭的那种闪。
+     * 失败结论由本段末尾重写，成功才由成功分支销账 —— 全程只有一次状态切换。
+     */
 
     /**
      * 整个流程包 try/catch，且必须在 finally 之外收口。
@@ -174,6 +261,9 @@ export function useVocabStore(): VocabStore {
         const signedIn = await cloud.isSignedIn().catch(() => false);
         if (!aliveRef.current) return;
         if (!signedIn) {
+          // 这不是失败，是「没登录」。上一次若有错误提示，到这里也该收了 ——
+          // 否则顶栏那个红点会在退出登录后一直挂着，指向一次早已过期的失败。
+          setCloudError("");
           setCloud("signedOut");
           return;
         }
@@ -250,17 +340,80 @@ export function useVocabStore(): VocabStore {
         }
       }
 
-      if (aliveRef.current) setCloud("synced");
+      if (aliveRef.current) {
+        lastOkAtRef.current = Date.now();
+        setCloudError("");
+        setCloud("synced");
+      }
     } catch {
       // 云端出问题的任何形态都收敛到 error，绝不留在 syncing
       if (!aliveRef.current) return;
       setCloud("error");
-      setCloudError("同步失败，本地进度未受影响");
+      setCloudError(SYNC_FAILED_MESSAGE);
     }
   };
 
-  const runCloudSync = useCallback(async () => {
-    await syncRef.current();
+  /**
+   * 同步入口：先判断该不该跑，再跑，再收尾。
+   *
+   * 三道闸，顺序有意：
+   *
+   * 1. **已经有一次在飞** → 不叠第二次。两次全量合并同时跑会拿同一份旧快照
+   *    回写，云端可能被更旧的结果翻回去。但被挡掉的显式请求不能丢，所以记进
+   *    `rerunRef`，本轮结束后补跑一次（典型：启动同步还在飞时用户登录成功）。
+   * 2. **「该不该打扰」的判断**（`decideSync`，纯函数）：没有待推的、且距上次
+   *    成功不足 30 秒，就不再拉。读词表时来回切几次窗口不该触发三次全量拉取，
+   *    更不该让顶栏亮三次 —— 用户会觉得「一直在同步，但什么都没变」。
+   * 3. **显式触发绕过第 2 条**：登录、用户要求对齐，那是明确意图。
+   *
+   * 收尾在 finally：`hideBusy()` 与 `inFlightRef` 的复位必须无条件执行，
+   * 否则一次异常会让「同步中」永久亮着，且之后再也触发不了同步。
+   */
+  syncRef.current = async (options?: SyncOptions) => {
+    if (!cloudEnabled) return;
+    const force = Boolean(options?.force);
+
+    if (inFlightRef.current) {
+      // 显式请求留下、本轮后补跑；隐式请求直接丢弃（反正刚同步过）
+      if (force) rerunRef.current = { force };
+      return;
+    }
+
+    const decision = decideSync({
+      inFlight: false,
+      force,
+      pending: pendingCount(),
+      lastOkAt: lastOkAtRef.current,
+      // 红色提示还挂在顶栏上时不压：压住等于让失败永久可见，比多打一次请求糟
+      hasError: Boolean(cloudError),
+      now: Date.now(),
+    });
+    if (decision !== "run") {
+      /**
+       * 静默窗口命中。
+       *
+       * 这里**不改** `cloud` 状态：一次「有意跳过」不是同步失败，也不是
+       * 「已对齐」的新事实 —— 保持上一次的结论即可。把它设成 synced 会让
+       * 关于面板的时间语义变得可疑（用户没做的事被记了一笔）。
+       */
+      return;
+    }
+
+    inFlightRef.current = true;
+    showBusy();
+    try {
+      await performSync();
+    } finally {
+      inFlightRef.current = false;
+      if (aliveRef.current) hideBusy();
+      const rerun = rerunRef.current;
+      rerunRef.current = null;
+      if (rerun) void syncRef.current(rerun);
+    }
+  };
+
+  const runCloudSync = useCallback(async (options?: SyncOptions) => {
+    await syncRef.current(options);
   }, []);
 
   /**
@@ -397,6 +550,20 @@ export function useVocabStore(): VocabStore {
           buckets = buildBucketMapFromWords(vocab);
           bucketsRef.current = buckets;
           if (pending.keys) await migrateMasteryKeys(buckets).catch(() => null);
+        }
+        /*
+         * 短句主键换算：三段 `SENT|分片|英文` → 四段 `SENT|分片|单元|英文`。
+         *
+         * 需要读全部分片建索引（33400 行），所以只在 `pending.sentences`
+         * 为真时才做 —— 那个判据只看键的段数，不需要读语料，代价是
+         * `getAllKeys` 一次。升级过一次之后这里恒为 false。
+         *
+         * 失败只记不抛：这份索引是「尽力而为」，拿不到时 `expand` 会原样
+         * 保留旧键，进度不丢，下次启动再试。
+         */
+        if (pending.sentences) {
+          const index = await buildSentenceUnitIndex().catch(() => null);
+          if (index) await migrateSentenceKeys(index).catch(() => null);
         }
 
         const snapshot = await loadSnapshot();
@@ -640,10 +807,31 @@ export function useVocabStore(): VocabStore {
       void loadCloudClient()
         .then((mod) => mod.push(keys, value))
         .then((stamps) => {
-          if (!stamps) return;
+          /*
+           * `push()` 失败时返回 null 而不是抛错（它自己吞了网络异常，因为
+           * 调用方在 `performSync` 里只关心「推了哪些 key」）。所以这里必须
+           * 显式判空 —— 直接用 `if (!stamps) return;` 会让一次失败的推送从
+           * 界面上彻底消失：云端没收到，顶栏却一声不吭。
+           */
+          if (!stamps) {
+            if (!aliveRef.current) return;
+            setCloud("error");
+            setCloudError(SYNC_FAILED_MESSAGE);
+            return;
+          }
           // 推送成功才销账
           clearPending(keys);
           if (!aliveRef.current) return;
+          /*
+           * 这一次推送成功 = 云端已与本机对齐，所以顺带做两件事：
+           *
+           * - 销掉错误提示。不销的话，顶栏那个红点会挂在一次早已恢复的失败上，
+           *   直到下一次完整同步才消失 —— 而完整同步此刻会被静默窗口合理跳过。
+           * - 把 `lastOkAtRef` 推到当前。否则「点一个词推成功」之后再切回窗口，
+           *   仍会被判成「刚启动过、没待推」而白拉一次全量。
+           */
+          lastOkAtRef.current = Date.now();
+          setCloudError("");
           setCloud("synced");
           // 用服务端时间替换本地时间戳，避免下次合并时两边反复打架
           setMastered((current) => {
@@ -653,9 +841,19 @@ export function useVocabStore(): VocabStore {
           });
         })
         .catch(() => {
-          // 云端失败只影响多设备同步，本地进度已经安全落盘，不打扰用户。
-          // 队列不动：下次打开（或页面隐藏时的补推）会重试。
-          if (aliveRef.current) setCloud("error");
+          /*
+           * 云端失败只影响多设备同步，本地进度已经安全落盘，所以这里不弹任何
+           * 东西 —— 但状态要留痕，两个字段一起写：
+           *
+           * - `cloud=error` 让关于面板说实话；
+           * - `cloudError` 是指示器唯一的显红依据。只写前者的话，点一个词失败后
+           *   顶栏什么都不会亮，用户以为同步正常，而云端其实已经落后了。
+           *
+           * 队列不动：下次打开（或页面隐藏时的补推）会重试。
+           */
+          if (!aliveRef.current) return;
+          setCloud("error");
+          setCloudError(SYNC_FAILED_MESSAGE);
         });
     }
   }, []);
@@ -691,6 +889,7 @@ export function useVocabStore(): VocabStore {
       setPrefs,
       cloud,
       cloudError,
+      syncBusy,
       syncCloud: runCloudSync,
     }),
     [
@@ -710,6 +909,7 @@ export function useVocabStore(): VocabStore {
       setPrefs,
       cloud,
       cloudError,
+      syncBusy,
       runCloudSync,
     ],
   );

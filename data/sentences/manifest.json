@@ -313,21 +313,6 @@
     ]
   },
   {
-    "id": "oxford",
-    "group": "oxford",
-    "label": "牛津短语",
-    "part": 1,
-    "parts": 1,
-    "count": 750,
-    "topics": [
-      "Oxford Phrase List A1",
-      "Oxford Phrase List A2",
-      "Oxford Phrase List B1",
-      "Oxford Phrase List B2",
-      "Oxford Phrase List C1"
-    ]
-  },
-  {
     "id": "talk",
     "group": "talk",
     "label": "句型基础",
@@ -403,36 +388,14 @@
     ]
   },
   {
-    "id": "vui-1",
-    "group": "vui",
-    "label": "搭配习语",
+    "id": "migrated",
+    "group": "migrated",
+    "label": "口语短句",
     "part": 1,
-    "parts": 3,
-    "count": 2404,
+    "parts": 1,
+    "count": 4,
     "topics": [
-      "Collocations / 搭配"
-    ]
-  },
-  {
-    "id": "vui-2",
-    "group": "vui",
-    "label": "搭配习语",
-    "part": 2,
-    "parts": 3,
-    "count": 1551,
-    "topics": [
-      "Phrasal Verbs / 短语动词"
-    ]
-  },
-  {
-    "id": "vui-3",
-    "group": "vui",
-    "label": "搭配习语",
-    "part": 3,
-    "parts": 3,
-    "count": 1600,
-    "topics": [
-      "Idioms / 习语"
+      "口语短句 · 从词组栏迁入"
     ]
   }
 ]

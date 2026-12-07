@@ -25,8 +25,11 @@
  * 主内容：左栏 + 内容两列。
  *
  * 用 flex 列而不是 grid 摊平整个壳：顶栏下面可能插进 0~2 条横幅
- * （启动超时 / 只读存储 / 同步中），grid 的固定行数会被它们顶歪，
- * 而 flex 让主体自然吃掉剩下的高度。
+ * （启动超时 / 只读存储 —— 都是一次性的异常状态），grid 的固定行数会被
+ * 它们顶歪，而 flex 让主体自然吃掉剩下的高度。
+ *
+ * 「正在同步」不在其中：它是周期性的，走顶栏里的绝对定位指示器，
+ * 一次同步一次页面抖动是上一版最直接的可用性问题。
  */
 .desktop-body {
   display: grid;
@@ -37,6 +40,8 @@
 
 /* ── 顶栏：横跨两列 ───────────────────────────────────────────── */
 .desktop-topbar {
+  /* 同步指示器相对它定位：贴着右侧、压在「关于」左边，不占任何格子 */
+  position: relative;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -290,6 +295,24 @@
   display: grid;
   grid-template-columns: repeat(9, minmax(0, 1fr));
   gap: 0.1875rem;
+}
+
+/*
+ * 词组页的等级只有 6 颗（全部 + A1–C1）。
+ *
+ * 不能套上面那 9 列：6 颗挤在 9 格里，「全部」那一颗只剩 1/9 宽，
+ * 两个汉字折成竖排、把整行撑高一倍（截图里就是这么坏的）。
+ * 这里给 6 列并让每颗至少装下两个字。
+ */
+.desktop-facet-level-chips {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(2.25rem, 1fr));
+  gap: 0.1875rem;
+}
+
+.desktop-facet-level-chips .filter-chip {
+  padding-inline: 0.25rem;
+  white-space: nowrap;
 }
 
 .desktop-shell .filter-chip {
@@ -919,4 +942,126 @@
  */
 .desktop-entry .pos-segment {
   display: inline-block;
+}
+
+/* ── 词组页 ───────────────────────────────────────────────────── */
+
+/*
+ * 侧栏里「类别」那一栏：五颗按钮竖排、每颗占满宽度。
+ *
+ * 不用 `.facet-chips` 那套网格，因为这里每条都要带条数（`短语动词 · 955`），
+ * 网格里颗与颗等宽时，条数会把名字挤成省略号。竖排 + `space-between`
+ * 让名字左对齐、条数右对齐，扫一列就能读出「哪一类最多、哪一类快学完了」。
+ */
+.desktop-facet-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1875rem;
+}
+
+.desktop-facet-stack .filter-chip-wide {
+  width: 100%;
+  justify-content: space-between;
+  padding-inline: 0.5rem;
+}
+
+.desktop-facet-stack .filter-chip-wide .filter-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * 等级那一栏的「仅牛津短语表有标注」。
+ *
+ * 它是「这一栏不覆盖全部」的说明，不是标题的一部分 —— 所以压在标题右侧、
+ * 字号再小一档、字重不变（正文级的小字用 400，500 会显得和标题同级）。
+ */
+.desktop-facet-note {
+  margin-left: 0.375rem;
+  color: var(--ink-mute);
+  font-size: 0.625rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  opacity: 0.85;
+}
+
+/*
+ * 词组行的列宽。
+ *
+ * 四列：词组（含等级尾标与词性）· 释义 · 类别 · 掌握。
+ * 与词表的 `--word-columns` 不同，不共用：
+ *   - 词组的「词组」那一栏要装 `at the end of the day` 这种 6 个词的长串，
+ *     所以给到 1.3fr（词表那边是 0.35fr，单词都短）；
+ *   - 没有「词性」与「词形」两列：前者 99.7% 为空，后者词组没有。
+ *     等级与词性都挤在「词组」那一格里（`at home` `A1` `prep.`）。
+ */
+.desktop-columns-phrases,
+.desktop-phrase {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) 6.5rem 2.5rem;
+}
+
+.desktop-phrase {
+  display: grid;
+  align-items: center;
+  gap: 1rem;
+  min-height: 2.75rem;
+  padding: 0.375rem 1.25rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, var(--card));
+}
+
+.desktop-phrase:hover {
+  background: color-mix(in srgb, var(--brand-wash) 45%, var(--card));
+}
+
+.desktop-phrase[data-cursor="true"] {
+  background: color-mix(in srgb, var(--brand-wash) 80%, var(--card));
+  box-shadow: inset 2px 0 0 var(--brand);
+}
+
+/*
+ * 词组那一格：词组 + 等级尾标 + 词性，一行内左对齐；有例句时下面再一行。
+ *
+ * `.phrase-cell` 是包住这两行的容器 —— 它必须存在，因为 grid 的直接子项
+ * 才会被 `align-items: center` 垂直居中。直接放两行的话，带例句的行会被
+ * 居中成「词组浮在例句上面」，而正确的位置是从顶上开始向下排。
+ * 用 `align-self: center` 的值也不对：那是一整块居中，里面的两行仍然贴着。
+ */
+.desktop-phrase .phrase-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.desktop-phrase .phrase-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3125rem;
+  min-width: 0;
+}
+
+.desktop-phrase .phrase-headword {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-phrase .mastery {
+  width: 1.75rem;
+  height: 1.75rem;
+  justify-self: center;
+}
+
+/* 已掌握的整行降一档色，与词表一致：扫视时「还没学的」自己凸显出来 */
+.desktop-phrase[data-mastered="true"] .headword {
+  color: var(--ink-mute);
+}
+
+.desktop-phrase[data-mastered="true"] .gloss,
+.desktop-phrase[data-mastered="true"] .pos,
+.desktop-phrase[data-mastered="true"] .phrase-kind {
+  opacity: 0.6;
 }

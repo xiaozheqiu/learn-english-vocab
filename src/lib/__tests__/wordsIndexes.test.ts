@@ -33,9 +33,10 @@ describe("全量加载", () => {
     expect(all.length).toBe(cachedAll().length);
   });
 
-  it("进度回调依次报告 1..6（五个等级 + 短语栏）", async () => {
+  /* 短语栏撤掉之后只剩五个包；回调的进度条数跟着板块数走 */
+  it("进度回调依次报告 1..5（五个等级）", async () => {
     const seen: number[] = [];
     await loadAll((done) => seen.push(done));
-    expect([...seen].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect([...seen].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);
   });
 });

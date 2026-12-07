@@ -2,11 +2,13 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react
 import { Info } from "lucide-react";
 import { DesktopWordList } from "./DesktopWordList";
 import { DesktopSentenceList } from "./DesktopSentenceList";
+import { DesktopPhraseList } from "./DesktopPhraseList";
 import { DesktopAboutCard } from "./DesktopAboutCard";
 import { focusCurrentSearch } from "./searchFocus";
 import { useTabProgress } from "@/hooks/useTabProgress";
 import { keyKind } from "@/lib/masteryKey";
 import { AboutSection } from "@/components/Panel/sections/AboutSection";
+import { SyncIndicator } from "@/components/shared/SyncIndicator";
 import type { ShellProps } from "@/components/contracts";
 import { navigate, type Route } from "@/lib/route";
 
@@ -14,9 +16,17 @@ const GuidePage = lazy(() =>
   import("@/components/GuidePage").then((module) => ({ default: module.GuidePage })),
 );
 
+/**
+ * 三条内容页 + 一个说明页。
+ *
+ * 顺序即「学什么」的顺序：先单词、再句子、再词组。词组排在短句之后而不是
+ * 之前，因为它默认按等级排，而 `at home` / `because of` 这些 A1 词组
+ * 本身就要先认识单词才看得懂。
+ */
 const NAV: readonly [Route, string][] = [
   ["list", "词表"],
   ["sentences", "短句"],
+  ["phrases", "词组"],
   ["guide", "词性对照"],
 ];
 
@@ -64,7 +74,7 @@ export function DesktopShell({
     [store.mastered],
   );
   useEffect(() => {
-    if (route === "list" || route === "sentences") setSearchKind(route);
+    if (route === "list" || route === "sentences" || route === "phrases") setSearchKind(route);
   }, [route]);
 
   const jumpToSearch = useCallback(() => {
@@ -123,9 +133,14 @@ export function DesktopShell({
                 只在选中的页签上显示：另两页的数字此刻不可见，摆上去只是噪声。
                 词性对照是说明页，没有「掌握」这个概念。
               */}
+              {/*
+                只印「已掌握/总数」。板块名（A1 / 短语动词 / 全部类别）在页面
+                侧栏底部那块深绿卡片里已经有，tab 上再印一遍会把页签撑宽、
+                四根页签时顶栏开始换行。
+              */}
               {route === value && value !== "guide" && progress && progress.total > 0 && (
                 <span className="desktop-nav-progress tnum" data-testid="tab-progress">
-                  {progress.scope} {progress.mastered}/{progress.total}
+                  {progress.mastered}/{progress.total}
                 </span>
               )}
             </button>
@@ -150,6 +165,18 @@ export function DesktopShell({
         >
           <Info className="h-4 w-4" aria-hidden="true" />
         </button>
+
+        {/*
+          同步状态挂在顶栏右侧、绝对定位，**不参与布局**。
+          以前它是插在顶栏下面的全宽横幅，一出现就把主体往下挤 24px、
+          消失再弹回来 —— 一次同步一次抖动，而同步是周期性的。
+          现在出现和消失都不动任何别的元素。
+        */}
+        <SyncIndicator
+          busy={store.syncBusy}
+          error={store.cloudError}
+          onOpenAbout={() => onAboutOpenChange(true)}
+        />
       </header>
 
       {store.bootTimeout && (
@@ -162,17 +189,6 @@ export function DesktopShell({
           浏览器禁止本地存储，本次进度不会保存
         </p>
       )}
-      {store.cloud === "syncing" && (
-        <p className="desktop-banner" role="status" aria-live="polite" data-testid="top-syncing">
-          正在与云端同步…
-        </p>
-      )}
-      {store.cloud === "error" && store.cloudError && (
-        <p className="desktop-banner" role="status" data-testid="top-sync-error">
-          {store.cloudError}
-        </p>
-      )}
-
       {/*
        * `<main>` 必须存在：跳过导航链接指向它，屏读器也靠它宣布「主内容从这里开始」。
        * 它同时是两列网格（左栏 + 内容），这样页面组件里就不用重复一层定位。
@@ -180,6 +196,7 @@ export function DesktopShell({
       <main id="main" className="desktop-body">
         {route === "list" && <DesktopWordList store={store} />}
         {route === "sentences" && <DesktopSentenceList store={store} />}
+        {route === "phrases" && <DesktopPhraseList store={store} />}
         {route === "guide" && (
           <div className="desktop-guide-scroll">
             <div className="guide-page">
